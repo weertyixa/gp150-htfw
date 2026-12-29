@@ -247,8 +247,10 @@ def esr(a, b):
 # the vendor converter
 # --------------------------------------------------------------------------
 
-SUITE = os.path.join(os.environ.get('ProgramFiles', r'C:\Program Files'),
-                     'Valeton Suite', 'Valeton Suite')
+# VALETON_SUITE_DIR: a copy of the install elsewhere (the MUZLO server keeps
+# the artwork and the DI recording there; the DLLs are Windows-only).
+SUITE = os.environ.get('VALETON_SUITE_DIR') or os.path.join(
+    os.environ.get('ProgramFiles', r'C:\Program Files'), 'Valeton Suite', 'Valeton Suite')
 USBDLL = os.path.join(SUITE, 'assets', '5868USB.dll')
 
 _dll = None

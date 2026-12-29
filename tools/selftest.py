@@ -13,6 +13,9 @@ here, on whatever image you point it at:
   * section b's load table reads, its halves are consecutive, and the fonts
     and screen layout behind it are found - with one layout constant edited
     in memory and read back;
+  * the interface runs: ui_init and every registered screen execute in an
+    emulator and LVGL draws each frame, the per-widget layers add up to it,
+    and an edited immediate moves the widget it was seen to place;
   * the packet CRC-8 table matches the one in Valeton Suite's library, and a
     frame survives encode/decode;
   * a NAM capture, if you pass one, loads with every weight accounted for and
@@ -341,6 +344,124 @@ def test_interface(path):
         check("a layout constant round trips", False, "no candidate found")
 
 
+def test_emulator(path):
+    """The interface run: every screen drawn by the firmware's own LVGL, the
+    layers adding up to the frame, and an immediate edit moving the widget it
+    was found to place - by exactly the amount it was changed by."""
+    print("the interface, run")
+    import lv_emu
+    import lv_font
+    if lv_emu._uc is None:
+        check("the interface runs in the emulator", True,
+              "skipped, unicorn is not installed here")
+        return
+    img = lv_font.Image(path)
+    try:
+        sym = lv_emu.Symbols(img)
+    except lv_emu.EmuError as e:
+        check("ui_init, the switch and lv_event_send are found", False, str(e))
+        return
+    check("ui_init, the switch and lv_event_send are found", True,
+          "ui_init 0x%X, switch 0x%X, lv_event_send 0x%X, %d screens"
+          % (sym.ui_init, sym.switch, sym.event_send, len(sym.ids)))
+    blank, slow = [], 0.0
+    for sid in sym.ids:
+        sh = lv_emu.Shot(img, sym, sid, layers=False)
+        slow = max(slow, sh.timing['total'])
+        colours = len(set(sh.fb[i:i + 2] for i in range(0, len(sh.fb), 2 * 97)))
+        if sh.errors or len(sh.objs) < 3 or colours < 3:
+            blank.append('0x%02X' % sid)
+    check("every screen is drawn by the firmware", not blank,
+          "%d screens, slowest %.2fs" % (len(sym.ids), slow) if not blank
+          else "empty or failed: %s" % ', '.join(blank))
+    if lv_emu._np is None:
+        check("the layers add up to the frame", True, "skipped, numpy is not installed")
+        return
+    import numpy as np
+    worst = 0
+    for sid in (0x02, 0x04):
+        if sid not in sym.ids:
+            continue
+        sh = lv_emu.Shot(img, sym, sid)
+        a = np.asarray(sh.image(1)).astype(int)
+        b = np.asarray(sh.recomposite()).astype(int)
+        worst = max(worst, int(np.abs(a - b).max()))
+    check("the layers add up to the frame", worst <= 16,
+          "worst pixel %d of 255 - RGB565 rounding" % worst)
+    sid = 0x04 if 0x04 in sym.ids else sym.ids[0]
+    sh = lv_emu.Shot(img, sym, sid, layers=False)
+    target = None
+    for o in sh.objs:
+        g = o['geo'].get('x')
+        if g and g['at'] and g['shared'] == 1 and 0 <= g['v'] <= 200 and not o['hidden']:
+            target = o
+            break
+    if target is None:
+        check("an edited number moves its widget", False, "no widget with its own x")
+        return
+    g = target['geo']['x']
+    moved = lv_emu.Shot(lv_emu.apply_edits(img, [(g['at'], g['v'] + 7)]), sym, sid,
+                        layers=False)
+    same = [o for o in moved.objs if o['order'] == target['order']]
+    check("an edited number moves its widget",
+          bool(same) and same[0]['x1'] == target['x1'] + 7,
+          "0x%X: x %d -> %d, on screen %d -> %d"
+          % (g['at'], g['v'], g['v'] + 7, target['x1'], same[0]['x1'] if same else -1))
+
+
+def test_banks(path):
+    """Footswitch banks, put into the firmware and pressed in the emulator:
+    the presses land on the right presets, the screens still draw as stock,
+    and removing it leaves them drawing as stock again."""
+    print("footswitch banks")
+    import lv_emu
+    import lv_font
+    if lv_emu._uc is None:
+        check("banks install and pass in the emulator", True,
+              "skipped, unicorn is not installed here")
+        return
+    import lv_bank
+    import lv_inject
+    img = lv_font.Image(path)
+    try:
+        sym = lv_emu.Symbols(img)
+    except lv_emu.EmuError as e:
+        check("the input queue and screen handlers are found", False, str(e))
+        return
+    check("the input queue and screen handlers are found",
+          sym.post is not None and sym.loop is not None and sym.clock is not None,
+          "post 0x%X, loop 0x%X, ms clock 0x%X" % (sym.post or 0, sym.loop or 0, sym.clock or 0))
+    p = lv_bank.plan(img, sym, banks=5, size=3, window=350)
+    presses = [t for t in p['test'] if t['screen'] in lv_bank.SCREENS and t['do'] not in ('errors',)]
+    bad = [t for t in presses if not t['ok']]
+    check("a single tap steps inside the bank, a double tap changes it", not bad,
+          "%d presses on 2 screens, all correct" % len(presses) if not bad
+          else "wrong: %s" % bad[0])
+    screens = [t for t in p['test'] if t['do'] == 'screens']
+    check("the patched firmware draws every screen as stock",
+          bool(screens) and screens[0]['ok'],
+          "15 screens identical" if screens and screens[0]['ok'] else "changed: %s" % (screens[0]['got'] if screens else '?'))
+    out = lv_inject.apply(img, p['writes'])
+    tmp = os.path.join(os.path.dirname(path), '_selftest_banks.bin')
+    out.save(tmp)
+    try:
+        reloaded = lv_font.Image(tmp)
+        ok_install = lv_bank.installed(reloaded) is not None
+        removed = lv_inject.apply(reloaded, lv_bank.remove(reloaded))
+        sym_r = lv_emu.Symbols(removed)
+        import hashlib as _h
+        same = all(_h.sha1(lv_emu.Shot(img, sym, s, layers=False).fb).digest()
+                   == _h.sha1(lv_emu.Shot(removed, sym_r, s, layers=False).fb).digest()
+                   for s in sym.ids)
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+    check("it saves, reloads, and removes back to a stock-drawing image",
+          ok_install and same, "install found and remove renders as stock")
+
+
 def main(argv):
     if not argv:
         print(__doc__.strip())
@@ -355,6 +476,8 @@ def main(argv):
         test_gif(body)
         test_bulk_edits(path, body)
         test_interface(path)
+        test_emulator(path)
+        test_banks(path)
     test_packets()
     if len(argv) > 1:
         test_nam(argv[1])

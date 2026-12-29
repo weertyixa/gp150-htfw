@@ -3,9 +3,16 @@
 
 The pedal's panels, bars and highlights are not pictures. They are rectangles
 the application fills, so their colours and their coordinates are immediate
-operands in Thumb instructions, sitting in region `d` at 0x60800000 (see
-FINDINGS: the application is executed in place from flash, not copied to SDRAM).
-This finds those immediates and rewrites them.
+operands in Thumb instructions. This finds those immediates and rewrites them.
+
+Where they are was first read wrong: this tool was written when region `d`
+looked like the application, run in place at 0x60800000. It is the DSP (FINDINGS
+§23), and changing a "colour" there changes an audio constant instead. The
+interface is in region `b`, which is not run in place either - its load table
+copies one half to ITCM at 0x00000000 and the other to SDRAM at 0x80000000
+(FINDINGS §32) - so for `b` addresses are those, and the scan starts at each
+half's own first byte, which keeps it on the instruction grid (the SDRAM half
+begins at an odd payload offset). The default region is `b` now.
 
 Two encodings carry them:
 
@@ -17,10 +24,10 @@ MOV  Rd, #imm8     00100 Rd imm8                              2x ..
 A 16-bit colour is always a MOVW - RGB565 does not fit anywhere else - and small
 coordinates are usually the 8-bit form.
 
-    thumb_patch.py find    <fw.bin> <value> [--in d] [--kind movw|mov8]
+    thumb_patch.py find    <fw.bin> <value> [--in b] [--kind movw|mov8]
     thumb_patch.py colours <fw.bin> [--top N]      what looks like a palette
     thumb_patch.py set     <fw.bin> <addr> <value> <out.bin>
-    thumb_patch.py swap    <fw.bin> <from> <to> <out.bin> [--in d] [--limit N]
+    thumb_patch.py swap    <fw.bin> <from> <to> <out.bin> [--in b] [--limit N]
 
 `swap` rewrites every instruction in the region that loads `from`, which is how
 a colour used in fifty places changes at once. It refuses to touch anything
@@ -55,15 +62,39 @@ def region(fw, tag):
     raise SystemExit("no region %r in this image" % tag)
 
 
-def addr_of(fw, tag, off):
+def spans(fw, body, tag):
+    """[(payload offset, length, address)] of a region as the chip sees it:
+    `b` through its load table, everything else in place at XIP + flash."""
+    s = region(fw, tag)
+    if tag == 'b':
+        import flat_image
+        tbl = flat_image.load_table(fw, bytes(body))
+        if tbl:
+            return [(off, ln, dest) for off, ln, dest in tbl]
+    return [(s.off, s.len, XIP + s.flash)]
+
+
+def addr_of(fw, body, tag, off):
     """Payload offset -> the address the chip sees."""
-    s = region(fw, tag)
-    return XIP + s.flash + (off - s.off)
+    for o, ln, a in spans(fw, body, tag):
+        if o <= off < o + ln:
+            return a + (off - o)
+    raise ValueError("payload 0x%X is not in region %s" % (off, tag))
 
 
-def off_of(fw, tag, addr):
-    s = region(fw, tag)
-    return s.off + (addr - XIP - s.flash)
+def off_of(fw, body, tag, addr, n=4):
+    for o, ln, a in spans(fw, body, tag):
+        if a <= addr and addr + n <= a + ln:
+            return o + (addr - a)
+    raise SystemExit("0x%08X is not in region %s" % (addr, tag))
+
+
+def scan(fn, fw, body, tag, value=None):
+    """Run a finder over each half of the region from its own start."""
+    out = []
+    for o, ln, _a in spans(fw, body, tag):
+        out += fn(body, o, o + ln, value)
+    return out
 
 
 def find_movw(body, lo, hi, value=None):
@@ -148,25 +179,22 @@ def build(fw, body, out):
 
 # --------------------------------------------------------------------------
 
-def cmd_find(path, value, tag='d', kind='movw'):
+def cmd_find(path, value, tag='b', kind='movw'):
     fw, body = load(path)
-    s = region(fw, tag)
-    lo, hi = s.off, s.off + s.len
-    hits = (find_movw if kind == 'movw' else find_mov8)(body, lo, hi, value)
+    hits = scan(find_movw if kind == 'movw' else find_mov8, fw, body, tag, value)
     print("%d instruction(s) in region %s load 0x%X" % (len(hits), tag, value))
     for off, rd, imm in hits[:200]:
-        print("  0x%08X  r%-2d  #0x%04X" % (addr_of(fw, tag, off), rd, imm))
+        print("  0x%08X  r%-2d  #0x%04X" % (addr_of(fw, body, tag, off), rd, imm))
     if len(hits) > 200:
         print("  ... and %d more" % (len(hits) - 200))
 
 
-def cmd_colours(path, tag='d', top=40):
+def cmd_colours(path, tag='b', top=40):
     """MOVW immediates that could be RGB565: what a palette looks like from the
     outside. Values under 0x100 are dropped - those are counts and flags."""
     import collections
     fw, body = load(path)
-    s = region(fw, tag)
-    hits = find_movw(body, s.off, s.off + s.len)
+    hits = scan(find_movw, fw, body, tag)
     c = collections.Counter(imm for _o, _r, imm in hits if imm >= 0x100)
     print("%-8s %-6s %-16s %s" % ("value", "uses", "rgb", "swatch"))
     for v, n in c.most_common(top):
@@ -177,9 +205,9 @@ def cmd_colours(path, tag='d', top=40):
               % (v, n, r, g, b, "%3d,%3d,%3d" % (r, g, b), note))
 
 
-def cmd_set(path, addr, value, out, tag='d'):
+def cmd_set(path, addr, value, out, tag='b'):
     fw, body = load(path)
-    off = off_of(fw, tag, addr)
+    off = off_of(fw, body, tag, addr)
     before = find_movw(body, off, off + 4)
     if not before:
         raise SystemExit("no MOVW at 0x%08X" % addr)
@@ -189,10 +217,9 @@ def cmd_set(path, addr, value, out, tag='d'):
     print("wrote %s (%d bytes), CRCs restamped" % (out, n))
 
 
-def cmd_swap(path, old, new, out, tag='d', limit=0):
+def cmd_swap(path, old, new, out, tag='b', limit=0):
     fw, body = load(path)
-    s = region(fw, tag)
-    hits = find_movw(body, s.off, s.off + s.len, old)
+    hits = scan(find_movw, fw, body, tag, old)
     if not hits:
         raise SystemExit("nothing in region %s loads 0x%X" % (tag, old))
     if limit and len(hits) > limit:
@@ -200,7 +227,7 @@ def cmd_swap(path, old, new, out, tag='d', limit=0):
                          % (len(hits), limit))
     for off, _rd, _imm in hits:
         set_movw(body, off, new)
-        print("  0x%08X  #0x%04X -> #0x%04X" % (addr_of(fw, tag, off), old, new))
+        print("  0x%08X  #0x%04X -> #0x%04X" % (addr_of(fw, body, tag, off), old, new))
     n = build(fw, body, out)
     print("%d instruction(s) changed; wrote %s (%d bytes)" % (len(hits), out, n))
 
@@ -209,7 +236,7 @@ def main(argv):
     if not argv:
         print(__doc__.strip())
         return 1
-    tag = 'd'
+    tag = 'b'
     kind = 'movw'
     top = 40
     limit = 0

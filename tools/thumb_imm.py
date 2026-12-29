@@ -58,7 +58,10 @@ def _pack_imm12(value):
         for v in range(1, 256):
             if pat(v) == value:
                 return (code << 8) | v
-    for rot in range(1, 32):
+    # the rotated form spells 0x80..0xFF rotated right by 8..31; a smaller
+    # rotation would land in the byte-pattern encodings above and decode
+    # to something else entirely
+    for rot in range(8, 32):
         un = ((value << rot) | (value >> (32 - rot))) & 0xFFFFFFFF
         if un & 0x80 and un <= 0xFF:
             return (rot << 7) | (un & 0x7F)
@@ -118,7 +121,8 @@ def encode_imm(b, i, value):
     if p is None:
         raise ValueError("%d cannot be spelled as a Thumb modified immediate"
                          % value)
-    nw = (w & 0xFBEF) | (((p >> 11) & 1) << 10)
+    # keep S (bit 4): a MOVS.W has to go on setting the flags
+    nw = (w & 0xFBFF) | (((p >> 11) & 1) << 10)
     nw2 = (w2 & 0x8F00) | (((p >> 8) & 7) << 12) | (p & 0xFF)
     return struct.pack('<HH', nw, nw2)
 

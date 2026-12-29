@@ -1,187 +1,418 @@
 <!doctype html>
+<html lang="ru">
 <meta charset="utf-8">
-<title>GP-150 Studio</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Valeton Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Unbounded:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>
+/* Внутри MUZLO страница живёт во фрейме вкладки: фон у неё прозрачный (виден
+   фон сервиса), а акцентный цвет берётся у MUZLO — тот же, что у его кнопок,
+   из разбора обложки, и меняется вместе с треком. Вне MUZLO — свой тёмный фон
+   и бирюзовый акцент по умолчанию. */
+(function(){
+  var root=document.documentElement, P=null;
+  try{ if(window.parent!==window && window.parent.document) P=window.parent; }catch(e){}
+  if(P) root.classList.add('embedded');
+  function sync(){
+    if(!P) return;
+    try{
+      var cs=P.getComputedStyle(P.document.documentElement);
+      var a=cs.getPropertyValue('--mz-ui-accent').trim(), on=cs.getPropertyValue('--mz-ui-on').trim();
+      if(a) root.style.setProperty('--accent',a);
+      if(on) root.style.setProperty('--on-accent',on);
+    }catch(e){}
+  }
+  sync(); setInterval(sync,1500);
+})();
+</script>
 <style>
-/* Valeton Suite's own palette, sampled from its shipped artwork: near-white
-   #FCFCFC on greys #181818 / #242424 / #303030 with #3C3C3C lines, and a single
-   blue accent that appears as #2478FC, #186CE4 and #3C84F0 across its assets.
-   The typeface is Suite's own Source-regular.OTF, served from its install. */
-@font-face{font-family:"SuiteSource";
-  src:url("/api/suitefont") format("opentype");font-display:swap}
+/* Вид MUZLO: шрифты Onest и Unbounded, карточки настроек, кнопки-пилюли с
+   заливкой из обложки, серые выбранные вкладки. */
 :root{
-  --bg:#181818; --panel:#242424; --panel2:#303030; --line:#3C3C3C;
-  --ink:#FCFCFC; --dim:#9A9A9A; --accent:#2478FC; --accent2:#3C84F0;
-  --good:#3FB980; --warn:#E8B84B; --bad:#E8564B;
+  /* тот же color-scheme, что у фрейма в MUZLO, — иначе браузер подложит
+     под прозрачную страницу сплошной фон */
+  color-scheme:dark;
+  --bg:#0A0E13;
+  --panel:rgba(255,255,255,.035); --panel2:rgba(255,255,255,.06); --panel3:rgba(255,255,255,.09);
+  --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.14);
+  --ink:#E8F1F5; --dim:rgba(232,241,245,.56);
+  --accent:#4FC4DE; --on-accent:#06121A;
+  --good:#5BD6A0; --warn:#E8B84B; --bad:#E8646B;
+  --mono:"JetBrains Mono",Consolas,monospace;
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);
-     font:13px/1.5 "SuiteSource","Source Sans Pro","Segoe UI",system-ui,sans-serif}
-header{display:flex;align-items:center;gap:14px;padding:10px 16px;
-       background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
-h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.3px}
-h1 span{color:var(--dim);font-weight:400}
-.meta{color:var(--dim);font-size:12px}
+html{background:var(--bg)}
+html.embedded{background:transparent}
+body{margin:0;color:var(--ink);background:transparent;
+     font:13.5px/1.55 "Onest","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+::selection{background:color-mix(in srgb,var(--accent) 40%,transparent)}
+a{color:var(--accent)}
+code{font-family:var(--mono);font-size:12px;background:var(--panel2);padding:1px 6px;border-radius:6px}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:10px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+
+/* шапка */
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:22px 24px 14px;position:sticky;top:0;z-index:20;
+       background:linear-gradient(180deg,rgba(10,14,19,.94) 70%,rgba(10,14,19,0))}
+html.embedded header{background:linear-gradient(180deg,rgba(8,12,16,.82) 70%,rgba(8,12,16,0));backdrop-filter:blur(10px)}
+h1{font-family:"Unbounded",sans-serif;font-size:22px;font-weight:700;letter-spacing:-.01em;margin:0 6px 0 0}
+h1 span{color:var(--dim);font-weight:500}
+.meta{color:var(--dim);font-size:12.5px}
+/* строка о прошивке ужимается с многоточием, а не выталкивает кнопки вниз */
+header #fwinfo{flex:1 1 180px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .spacer{display:none}
+button:focus-visible,nav a:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 65%,transparent);outline-offset:2px}
+button:focus:not(:focus-visible){outline:none}
 .meta b{color:var(--ink);font-weight:600}
 .spacer{flex:1}
-button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);
-       border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit}
-button:hover{border-color:#4A4A4A;background:#383838}
-button.primary{background:var(--accent);border-color:var(--accent);color:#FFF;font-weight:600}
-button.primary:hover{background:var(--accent2)}
-button:disabled{opacity:.45;cursor:default}
-input,select{background:#1C1C1C;color:var(--ink);border:1px solid var(--line);
-             border-radius:5px;padding:5px 8px;font:inherit}
-input[type=number]{width:74px}
-nav{display:flex;flex-wrap:wrap;gap:2px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--line)}
-nav a{padding:8px 16px;color:var(--dim);cursor:pointer;white-space:nowrap;border-bottom:2px solid transparent}
-nav a.on{color:var(--ink);border-bottom-color:var(--accent)}
-main{padding:16px}
-.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px}
-.grid{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;margin-top:12px}
+
+/* вкладки — как в MUZLO: дорожка-пилюля, выбранная серая */
+nav{display:flex;flex-wrap:wrap;gap:4px;margin:0 24px 6px;padding:4px;width:fit-content;max-width:calc(100% - 48px);
+    background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:999px}
+nav a{position:relative;isolation:isolate;padding:8px 16px;border-radius:999px;color:var(--dim);cursor:pointer;
+      white-space:nowrap;font-weight:500;text-decoration:none;transition:color .2s,background .2s}
+nav a:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+nav a.on{color:#EAF3F7;font-weight:600;background:linear-gradient(180deg,#333A42,#1E242A);
+         box-shadow:0 8px 20px -14px rgba(0,0,0,.8)}
+nav a.on::before{content:'';position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;
+  background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.06) 40%,rgba(255,255,255,.12) 50%,
+             rgba(255,255,255,.06) 60%,rgba(255,255,255,0) 100%) no-repeat;
+  background-size:55% 100%;animation:vsGlint 6s ease-in-out infinite}
+@keyframes vsGlint{0%{background-position:-120% 0}60%,100%{background-position:220% 0}}
+
+main{padding:10px 24px 40px}
+.row{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap}
+label{display:inline-flex;align-items:center;gap:8px;color:var(--dim)}
+
+/* кнопки — одна на всё, как «Войти» в MUZLO */
+button{position:relative;overflow:hidden;isolation:isolate;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:34px;padding:0 16px;border:none;border-radius:24px;
+  font:700 12.5px/1 "Onest",sans-serif;letter-spacing:.01em;white-space:nowrap;
+  color:var(--on-accent);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 86%,#fff) 0%,var(--accent) 100%);
+  box-shadow:0 10px 24px -16px rgba(0,0,0,.75);transition:filter .18s,transform .16s,opacity .2s}
+button::before{content:'';position:absolute;left:-25%;right:-25%;top:-40%;height:180%;z-index:-1;pointer-events:none;
+  border-radius:42% 58% 55% 45%/60% 55% 45% 40%;filter:blur(10px);opacity:.32;
+  background:linear-gradient(90deg,rgba(150,158,168,0) 0%,rgba(150,158,168,.2) 35%,rgba(160,168,178,.3) 50%,
+             rgba(150,158,168,.2) 65%,rgba(150,158,168,0) 100%);
+  animation:vsRun 7s ease-in-out infinite}
+button::after{content:'';position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;
+  background:radial-gradient(rgba(255,255,255,.10) .75px,transparent .75px);background-size:3.5px 3.5px;
+  -webkit-mask-image:radial-gradient(120% 110% at 50% 100%,#000 0%,transparent 78%);
+  mask-image:radial-gradient(120% 110% at 50% 100%,#000 0%,transparent 78%)}
+@keyframes vsRun{0%,100%{transform:translateX(-18%)}50%{transform:translateX(18%)}}
+button:hover{filter:brightness(1.06)}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.45;cursor:default;filter:saturate(.6)}
+button.danger{color:#FFF1F2;background:linear-gradient(180deg,#C4515F 0%,#8E3541 100%)}
+button.primary{}
+@media (prefers-reduced-motion:reduce){button::before,nav a.on::before{animation:none}}
+
+/* поля */
+input,select,textarea{font:inherit;color:var(--ink);background:rgba(255,255,255,.05);
+  border:1px solid rgba(255,255,255,.09);border-radius:12px;min-height:34px;padding:0 12px;outline:none;
+  transition:border-color .2s,background .2s}
+input:focus,select:focus,textarea:focus{border-color:color-mix(in srgb,var(--accent) 70%,transparent);background:rgba(255,255,255,.07)}
+input::placeholder{color:rgba(232,241,245,.35)}
+select{appearance:none;-webkit-appearance:none;padding-right:32px;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='%23a9b6bf'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 10px center}
+select option,select optgroup{background:#141A21;color:var(--ink)}
+input[type=number]{width:80px}
+input[type=checkbox]{min-height:0;width:16px;height:16px;padding:0;accent-color:var(--accent);cursor:pointer}
+input[type=range]{min-height:0;padding:0;border:none;background:transparent;accent-color:var(--accent);height:24px;cursor:pointer}
+input[type=color]{width:40px;height:34px;padding:3px;cursor:pointer}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+input[type=color]::-webkit-color-swatch{border:none;border-radius:8px}
+input[type=file]{padding:4px 6px 4px 4px;color:var(--dim);cursor:pointer}
+input[type=file]::file-selector-button{margin-right:10px;border:none;border-radius:999px;padding:6px 12px;cursor:pointer;
+  font:600 12px "Onest",sans-serif;color:var(--ink);background:rgba(255,255,255,.1)}
+
+/* карточки — как разделы настроек MUZLO */
+.card{background:var(--panel);border:1px solid rgba(255,255,255,.07);border-radius:18px;padding:18px 20px;margin-bottom:14px}
+.card>.row>b.meta:first-child,.card>.row>b.meta:first-of-type{font-size:13px;font-weight:700;color:#EAF3F7}
+.grid{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;margin-top:14px}
 .tools{display:none}
 .tools.on{display:block}
-.tools .row{margin-bottom:8px}
-.tile{background:#1C1C1C;border:1px solid var(--line);border-radius:6px;padding:6px;
-      cursor:pointer;text-align:center;position:relative;align-self:flex-start}
-.tile:hover{border-color:var(--accent)}
-.tile img{display:block;image-rendering:pixelated;background:
-  repeating-conic-gradient(#303030 0 25%,#242424 0 50%) 50%/12px 12px}
-.tile .n{color:var(--dim);font-size:11px;margin-top:4px}
+.tools .row{margin-bottom:10px}
+.tile{background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:14px;padding:7px;
+      cursor:pointer;text-align:center;position:relative;align-self:flex-start;transition:border-color .2s,transform .16s}
+.tile:hover{border-color:color-mix(in srgb,var(--accent) 70%,transparent)}
+.tile img{display:block;border-radius:6px;image-rendering:pixelated;background:
+  repeating-conic-gradient(#232A31 0 25%,#1A2027 0 50%) 50%/12px 12px}
+.tile .n{color:var(--dim);font-size:11px;margin-top:5px;font-family:var(--mono)}
 .tile.doubt{opacity:.55;border-style:dashed}
 .tile.doubt:hover{opacity:1}
 .tile.dirty{border-color:var(--good)}
 .tile.dirty .n{color:var(--good)}
 table{width:100%;border-collapse:collapse}
-th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
-th{color:var(--dim);font-weight:600;font-size:12px}
-td.off{color:var(--dim);font-family:Consolas,monospace;white-space:nowrap}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--dim);font-weight:600;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+td.off{color:var(--dim);font-family:var(--mono);font-size:12px;white-space:nowrap}
 td input{width:100%}
-.tag{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;
+.tag{display:inline-flex;align-items:center;padding:4px 11px;border-radius:999px;font-size:11.5px;font-weight:600;
      background:var(--panel2);color:var(--dim);border:1px solid var(--line)}
-.tag.ok{color:var(--good);border-color:#2E6B4F}
-.tag.no{color:var(--bad);border-color:#6B3630}
-.hint{color:var(--dim);font-size:12px;margin-top:6px}
-#log{font-family:Consolas,monospace;font-size:12px;color:var(--dim);
-     max-height:130px;overflow:auto;white-space:pre-wrap}
-#log .e{color:var(--bad)} #log .g{color:var(--good)}
-dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);
-       border-radius:10px;padding:16px;min-width:460px}
-dialog::backdrop{background:#0009}
-.list{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:6px;margin-top:8px}
-.list div{padding:5px 10px;cursor:pointer;border-bottom:1px solid #2E2E2E}
+.tag.ok{color:var(--good);border-color:rgba(91,214,160,.35)}
+.tag.no{color:var(--bad);border-color:rgba(232,100,107,.35)}
+.hint{color:var(--dim);font-size:12px;line-height:1.6;margin-top:8px;max-width:980px}
+.hint b{color:rgba(232,241,245,.86)}
+#log{font-family:var(--mono);font-size:12px;color:var(--dim);max-height:200px;overflow:auto;white-space:pre-wrap}
+#log .e,#log .r{color:var(--bad)} #log .g{color:var(--good)}
+pre{font-family:var(--mono)!important;background:rgba(0,0,0,.32)!important;border:1px solid var(--line);border-radius:12px!important}
+dialog{background:#11171E;color:var(--ink);border:1px solid var(--line2);border-radius:22px;padding:20px 22px;
+       min-width:min(480px,92vw);max-width:min(880px,94vw);box-shadow:0 30px 80px -20px rgba(0,0,0,.8)}
+dialog::backdrop{background:rgba(3,6,9,.62);backdrop-filter:blur(4px)}
+dialog>div>b:first-child{font-family:"Unbounded",sans-serif;font-size:15px;font-weight:600}
+.list{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:14px;margin-top:10px}
+.list div{padding:9px 14px;cursor:pointer;border-bottom:1px solid rgba(255,255,255,.05)}
 .list div:hover{background:var(--panel2)}
+.list div:last-child{border-bottom:none}
+
+/* веб-режим: файлы пользователя вместо диска */
+.vs-files{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:360px;overflow:auto}
+.vs-file{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:14px;background:rgba(0,0,0,.2)}
+.vs-file .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.vs-file .sz{color:var(--dim);font-size:11.5px;font-family:var(--mono);white-space:nowrap}
+.vs-file button{min-height:30px;padding:0 13px;font-size:12px}
+.vs-empty{color:var(--dim);padding:14px 4px}
+.web-only{display:none}
+html.web .web-only{display:revert}
+html.web .local-only{display:none!important}
+
+@media (max-width:720px){
+  header{padding:16px 14px 10px}
+  nav{margin:0 14px 6px;max-width:calc(100% - 28px);overflow-x:auto;flex-wrap:nowrap}
+  main{padding:8px 14px 30px}
+  .card{padding:14px}
+  #lycanvas{transform-origin:0 0;transform:scale(.52);margin-bottom:-230px}
+}
+/* пресеты */
+.tag.good{color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,transparent)}
+.pre-wrap{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:14px;align-items:start}
+@media (max-width:820px){.pre-wrap{grid-template-columns:1fr}}
+.pre-open{display:inline-flex;align-items:center;cursor:pointer;border-radius:999px;padding:7px 14px;font-weight:700;
+  color:var(--on-accent);background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 86%,#fff) 0%,var(--accent) 100%)}
+.pre-open input{display:none}
+#prelist{margin-top:10px;max-height:62vh;overflow:auto}
+.pre-item{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:12px;cursor:pointer}
+.pre-item:hover{background:var(--panel2)}
+.pre-item.on{background:linear-gradient(180deg,#333A42,#1E242A)}
+.pre-no{font-family:var(--mono);font-size:11px;color:var(--dim)}
+.pre-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.pre-src{font-size:10px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--accent) 22%,transparent);color:var(--accent)}
+.pre-dot{width:7px;height:7px;border-radius:50%;background:var(--warn)}
+.pre-x{opacity:.4;padding:0 4px;font-size:16px}.pre-x:hover{opacity:1}
+.pre-chain{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 6px}
+.pre-chip{display:inline-flex;align-items:center;gap:2px;padding:4px 6px;border-radius:999px;font-size:11.5px;font-weight:700;
+  background:var(--panel2);border:1px solid var(--line2);color:var(--dim);cursor:pointer;user-select:none}
+.pre-chip.on{color:var(--on-accent);border-color:transparent;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 86%,#fff),var(--accent))}
+.pre-chip.empty{opacity:.45}
+.pre-mv{padding:0 4px;opacity:.55}.pre-mv:hover{opacity:1}
+.pre-blk{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:10px;background:rgba(255,255,255,.02)}
+.pre-blk.on{border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+.pre-ab{font-family:"Unbounded",sans-serif;font-size:12px;min-width:44px}
+.pre-model{flex:1;min-width:200px;max-width:420px}
+.pre-desc{margin:6px 0 0}
+.pre-ps{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 16px;margin-top:8px}
+.pre-p{display:grid;grid-template-columns:1fr 44px;align-items:center;gap:0 8px;font-size:12px;color:var(--dim)}
+.pre-p span{grid-column:1/-1}
+.pre-p input[type=range]{width:100%}
+.pre-p b{font-family:var(--mono);font-size:11.5px;color:var(--ink);text-align:right}
+.pre-sw{grid-template-columns:1fr}
+.pre-sw select{min-height:30px;padding-top:3px;padding-bottom:3px}
+.pm-names{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px;max-height:220px;overflow:auto}
+.pm-name{font-size:11.5px;padding:3px 9px;border-radius:999px;background:var(--panel2);cursor:pointer;white-space:nowrap}
+.pm-name i{font-style:normal;color:var(--dim);margin-right:5px;font-family:var(--mono);font-size:10.5px}
+.pm-name.on{background:linear-gradient(180deg,#333A42,#1E242A);color:#EAF3F7}
+.pm-banks{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:340px;overflow:auto}
+.pm-bank{border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:rgba(255,255,255,.012)}
+.pm-bank.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset,0 0 16px rgba(79,196,222,.1)}
+.pm-bank-h{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;color:var(--dim);margin-bottom:6px}
+.pm-bank.on .pm-bank-h{color:var(--accent)}
+.pm-bank-row{display:flex;flex-wrap:wrap;gap:6px}
+.pm-slot{display:flex;align-items:center;gap:7px;padding:5px 10px;border-radius:8px;background:var(--panel2);cursor:pointer;min-width:150px}
+.pm-slot b{font-family:var(--mono);font-weight:800;color:var(--good);width:14px;text-align:center}
+.pm-slot i{font-style:normal;font-family:var(--mono);font-size:10.5px;color:var(--dim)}
+.pm-slot-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pm-slot:hover{background:var(--bg4,#282828)}
+.pm-slot.on{background:linear-gradient(180deg,#2b3d33,#17251d);box-shadow:0 0 0 1px var(--good) inset}
+.pm-slot.on b{color:#EAF3F7}
+.row[hidden],.pm-live[hidden]{display:none!important}
+
+/* раскладка: экран, нарисованный прошивкой, по слоям */
+.lx-seg{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.lx-seg a{padding:4px 10px;border-radius:999px;color:var(--dim);cursor:pointer;font-size:12px;font-weight:600;user-select:none}
+.lx-seg a.on{color:#EAF3F7;background:linear-gradient(180deg,#333A42,#1E242A)}
+.lx-wrap{display:flex;gap:16px;align-items:flex-start;margin-top:14px;flex-wrap:wrap}
+.lx-stage{flex:0 0 auto;max-width:100%}
+#lxcanvas{position:relative;background:#000;border-radius:6px;overflow:hidden;outline:none;
+  box-shadow:0 0 0 1px var(--line2),0 18px 40px -24px rgba(0,0,0,.9)}
+#lxcanvas:focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 70%,transparent)}
+#lxcanvas img{position:absolute;image-rendering:pixelated;pointer-events:none;user-select:none;-webkit-user-drag:none}
+#lxcanvas img.lx-pic{outline:1px dashed rgba(255,255,255,.0)}
+#lxcanvas canvas.lx-over{position:absolute;left:0;top:0;cursor:default;touch-action:none}
+#lxcanvas.busy::after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.06),transparent);background-size:40% 100%;
+  background-repeat:no-repeat;animation:lxSweep 1.1s linear infinite}
+@keyframes lxSweep{from{background-position:-60% 0}to{background-position:160% 0}}
+@media (prefers-reduced-motion:reduce){#lxcanvas.busy::after{animation:none;background:rgba(255,255,255,.04)}}
+.lx-foot{display:flex;align-items:center;gap:10px;margin-top:8px}
+.lx-foot button{min-height:30px;font-size:12px}
+.lx-photo{margin-top:8px}
+.lx-photo summary{cursor:pointer}
+.lx-side{flex:1 1 280px;min-width:260px;max-width:520px}
+.lx-insp{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:rgba(255,255,255,.02);min-height:48px}
+.lx-insp .lx-t{font-weight:700;color:#EAF3F7;margin-bottom:6px;overflow-wrap:anywhere}
+.lx-insp .row{gap:6px 10px}
+.lx-insp label{gap:5px;font-size:12px}
+.lx-insp input[type=number]{width:70px;min-height:30px;padding:0 8px}
+.lx-insp input.bad{border-color:var(--bad)}
+.lx-note{font-size:11.5px;color:var(--dim);margin-top:6px;line-height:1.5}
+.lx-note code{font-size:11px;padding:0 4px}
+.lx-note a{cursor:pointer}
+.lx-sub{margin:14px 0 6px}
+.lx-tree{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:4px 0;font-size:12px}
+.lx-row{display:flex;align-items:center;gap:6px;padding:2px 10px;cursor:pointer;white-space:nowrap}
+.lx-row:hover{background:var(--panel2)}
+.lx-row.on{background:linear-gradient(180deg,#333A42,#1E242A);color:#EAF3F7}
+.lx-row.off{opacity:.5}
+.lx-row.off .t{text-decoration:line-through}
+.lx-eye{flex:0 0 auto;width:18px;text-align:center;font-size:12px;line-height:1;cursor:pointer;opacity:.5;filter:grayscale(1);user-select:none}
+.lx-eye:hover{opacity:1}
+.lx-row.on .lx-eye,.lx-row:hover .lx-eye{opacity:.8}
+.lx-eye.off{opacity:.9;filter:none}
+.lx-row .k{font-size:10px;font-weight:700;padding:0 6px;border-radius:999px;background:var(--panel2);color:var(--dim)}
+.lx-row .t{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.lx-row .m{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--dim)}
+.lx-row .mv{color:var(--good);font-size:11px}
+.lx-pic-row{display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid var(--line);border-radius:12px;margin-top:6px;font-size:12px}
+.lx-pic-row img{width:36px;height:27px;object-fit:contain;image-rendering:pixelated;background:#000;border-radius:4px}
+.lx-pic-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lx-pic-row.on{border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
+.lx-pic-row button{min-height:26px;padding:0 10px;font-size:11.5px}
+@media (max-width:720px){.lx-side{min-width:0;max-width:none}}
 </style>
 
 <header>
-  <h1>GP-150 <span>Studio</span></h1>
-  <div class="meta" id="fwinfo">no firmware loaded</div>
+  <h1>Valeton <span>Studio</span></h1>
+  <div class="meta" id="fwinfo">прошивка не открыта</div>
   <div class="spacer"></div>
-  <span class="tag" id="edits">0 edits</span>
-  <button onclick="openDlg()">Open…</button>
-  <button onclick="revert()">Revert</button>
-  <button onclick="buildDlg()">Build…</button>
-  <button class="primary" onclick="deployDlg()">Build and Deploy</button>
+  <span class="tag" id="edits">правок: 0</span>
+  <button onclick="openDlg()">Открыть…</button>
+  <button class="danger" onclick="revert()">Откатить</button>
+  <button id="buildbtn" onclick="buildDlg()">Собрать…</button>
+  <button class="local-only" id="emubtn" onclick="launchEmu()" title="Build current edits to a temp file and boot it in the live RT1064 emulator">▶ Test in Emulator</button>
+  <button class="local-only" onclick="deployDlg()">Собрать и прошить</button>
 </header>
 
 <nav>
-  <a class="on" data-tab="gfx" onclick="tab('gfx')">Graphics</a>
-  <a data-tab="str" onclick="tab('str')">Text</a>
-  <a data-tab="fnt" onclick="tab('fnt')">Font</a>
+  <a class="on" data-tab="gfx" onclick="tab('gfx')">Графика</a>
+  <a data-tab="str" onclick="tab('str')">Тексты</a>
+  <a data-tab="fnt" onclick="tab('fnt')">Шрифты</a>
   <a data-tab="lay" onclick="tab('lay')">Раскладка</a>
   <a data-tab="nam" onclick="tab('nam')">Оптимизировать намы</a>
-  <a data-tab="inf" onclick="tab('inf')">Image info</a>
-  <a data-tab="dev" onclick="tab('dev')">Device</a>
+  <a data-tab="pre" onclick="tab('pre')">Пресеты</a>
+  <a data-tab="inf" onclick="tab('inf')">Файл</a>
+  <a data-tab="dev" onclick="tab('dev')">Педаль</a>
 </nav>
 
 <main>
   <!-- ---------------- graphics ---------------- -->
   <section id="gfx">
+    <div class="card" id="welcome" hidden>
+      <div class="row"><b class="meta">Начните с прошивки</b></div>
+      <div class="hint">Valeton Studio правит прошивку педали GP-150: графику и анимацию
+        загрузки, тексты меню, шрифты, раскладку экранов, а ещё подгоняет NAM-капчи под
+        процессор педали. Откройте файл прошивки — дальше всё по вкладкам.</div>
+      <div class="row" style="margin-top:12px"><button onclick="openDlg()">Открыть прошивку…</button></div>
+    </div>
     <div class="card">
             <div class="row" style="gap:8px">
-        <button onclick="toggleTools()" title="offsets, widths, texture overlay">Tools</button>
+        <button onclick="toggleTools()" title="смещения, ширины, наложение текстуры">Инструменты</button>
         <span class="meta" id="gfxnote"></span>
       </div>
       <div class="tools" id="tools">
 <div class="row">
-        <label>Known slot
+        <label>Известный слот
           <select id="preset" onchange="usePreset()">
-            <option value="">— pick —</option>
+            <option value="">— выбрать —</option>
           </select>
         </label>
-        <label>Region
+        <label>Область
           <select id="region" onchange="pickRegion()"></select>
         </label>
-        <label>Offset <input id="off" style="width:110px" oninput="drawTiles()"></label>
-        <button onclick="nudge(-1)" title="back one row">&minus;row</button>
-        <button onclick="nudge(1)" title="forward one row">+row</button>
-        <label>Width <input type="number" id="w" min="4" max="480" oninput="drawTiles()"></label>
-        <button onclick="autoWidth()" title="estimate the row stride at this offset">Auto</button>
-        <label>Height <input type="number" id="h" min="4" max="480" oninput="drawTiles()"></label>
-        <label>View
+        <label>Смещение <input id="off" style="width:110px" oninput="drawTiles()"></label>
+        <button onclick="nudge(-1)" title="на строку назад">&minus;строка</button>
+        <button onclick="nudge(1)" title="на строку вперёд">+строка</button>
+        <label>Ширина <input type="number" id="w" min="4" max="480" oninput="drawTiles()"></label>
+        <button onclick="autoWidth()" title="оценить шаг строки с этого места">Авто</button>
+        <label>Высота <input type="number" id="h" min="4" max="480" oninput="drawTiles()"></label>
+        <label>Вид
           <select id="mode" onchange="drawTiles()">
-            <option value="curated" selected>images (from the firmware index)</option>
-            <option value="gallery">index + everything the scan finds</option>
-            <option value="icons">icons in this region</option>
-            <option value="strip">strip</option>
-            <option value="tiles">tiles</option>
+            <option value="curated" selected>картинки (из индекса прошивки)</option>
+            <option value="gallery">индекс + всё, что нашёл поиск</option>
+            <option value="icons">значки в этой области</option>
+            <option value="strip">лента</option>
+            <option value="tiles">плитки</option>
           </select>
         </label>
-        <label>Zoom
+        <label>Масштаб
           <select id="zoom" onchange="drawTiles()">
             <option value="1">1x</option><option value="2" selected>2x</option><option value="3">3x</option>
           </select>
         </label>
-        <label title="Blocks the loader allocated but never filled decode as noise. They are graded, not dropped."><input type="checkbox" id="doubtful" onchange="drawTiles()"> show doubtful</label>
-        <label><input type="checkbox" id="palpha" checked> keep alpha byte</label>
+        <label title="Блоки, которые загрузчик выделил, но не заполнил, выглядят как шум. Они помечаются, а не выбрасываются."><input type="checkbox" id="doubtful" onchange="drawTiles()"> показывать сомнительные</label>
+        <label><input type="checkbox" id="palpha" checked> сохранять байт прозрачности</label>
         <div class="spacer"></div>
-        <button onclick="assetDlg()">Suite artwork…</button>
-        <button onclick="replaceAll()">Replace every tile…</button>
+        <button onclick="assetDlg()">Картинки Suite…</button>
+        <button onclick="replaceAll()">Заменить все плитки…</button>
       </div>
       <div class="row">
-        <b class="meta">Texture overlay</b>
+        <b class="meta">Наложение текстуры</b>
         <input type="file" id="texfile" accept="image/*">
-        <label>Mode <select id="texmode">
-          <option value="replace">replace colour</option>
-          <option value="multiply">multiply (tint)</option>
+        <label>Режим <select id="texmode">
+          <option value="replace">заменить цвет</option>
+          <option value="multiply">умножить (тонировка)</option>
         </select></label>
-        <label>Fit <select id="texfit">
-          <option value="stretch">stretch to each image</option>
-          <option value="cover">cover (keep aspect)</option>
-          <option value="tile">tile</option>
+        <label>Вписать <select id="texfit">
+          <option value="stretch">растянуть на каждую картинку</option>
+          <option value="cover">заполнить с пропорциями</option>
+          <option value="tile">плиткой</option>
         </select></label>
-        <label>Opacity <input type="range" id="texop" min="0" max="100" value="100"
+        <label>Непрозрачность <input type="range" id="texop" min="0" max="100" value="100"
                style="width:110px" oninput="$('#texopv').textContent=this.value+'%'">
           <span id="texopv" class="meta">100%</span></label>
-        <label class="meta"><input type="checkbox" id="texalpha" checked> keep alpha</label>
-        <label class="meta"><input type="checkbox" id="texall" checked> every region</label>
-        <button class="primary" onclick="applyTexture()">Apply texture</button>
+        <label class="meta"><input type="checkbox" id="texalpha" checked> сохранять прозрачность</label>
+        <label class="meta"><input type="checkbox" id="texall" checked> все области</label>
+        <button class="primary" onclick="applyTexture()">Наложить текстуру</button>
       </div>
       <div class="hint">
-        The overlay is applied <b>per image</b>: every entry in the firmware's own
-        index gets the whole texture fitted to its own frame, so a sheet of icons
-        comes out looking like a set rather than like a strip cut at random. Artwork
-        the index does not cover is taken a region at a time, since inside a region
-        nothing says where one picture ends.
-        <b>Multiply</b> keeps the artwork's shading and reads as a tint,
-        <b>opacity</b> mixes the result back into the colour that was there — 30%
-        recolours without erasing the drawing — and <b>keep alpha</b> leaves every
-        silhouette intact and changes only the colour beneath it.
+        Текстура ложится <b>на каждую картинку отдельно</b>: каждая запись индекса прошивки
+        получает всю текстуру, вписанную в свою рамку, — поэтому лист значков выглядит как
+        набор, а не как случайно нарезанная полоса. Картинки вне индекса берутся по
+        областям целиком: внутри области ничто не говорит, где кончается одна картинка.
+        <b>Умножить</b> сохраняет тени рисунка и выглядит как тонировка,
+        <b>непрозрачность</b> подмешивает результат к прежнему цвету — 30% перекрашивают,
+        не стирая рисунка, — а <b>сохранять прозрачность</b> оставляет силуэты как были
+        и меняет только цвет под ними.
       </div>
       <div class="hint">
-        Image boundaries in the firmware are not labelled, so offset, width and height are
-        estimates — nudge them until the tiles line up, then click one to replace it.
-        Offset is free-form hex, so you are not limited to the detected regions.
-        <b>Auto</b> re-estimates the stride at wherever you are; <b>±row</b> shifts by one
-        row so you can walk an image into alignment.
-        <b>Keep alpha byte</b> copies the third byte of every pixel from the original, which
-        preserves icon shapes and anything else encoded there; turn it off only deliberately.
-        <b>Shift+click</b> a tile to replace it from Valeton Suite's own artwork — the same
-        images at far higher resolution than the firmware carries.
-        <b>icons (auto)</b> splits the region into separate images at the blank rows between
-        them and shows each one framed — a region rendered as one continuous strip reads as
-        torn garbage, because the strip glues unrelated images together and runs on into
-        whatever non-image data follows. Click an icon to load its exact offset and height.
+        Границы картинок в прошивке ничем не помечены, поэтому смещение, ширина и высота —
+        оценки: подвигайте их, пока плитки не встанут ровно, и кликните нужную, чтобы
+        заменить. Смещение — любое шестнадцатеричное число, найденными областями вы не
+        ограничены. <b>Авто</b> заново оценивает шаг строки там, где вы стоите;
+        <b>±строка</b> сдвигает на одну строку, чтобы довести картинку до ровного положения.
+        <b>Сохранять байт прозрачности</b> копирует третий байт каждого пикселя из
+        оригинала — так сохраняются формы значков и всё, что там закодировано; выключайте
+        только сознательно. <b>Shift+клик</b> по плитке — заменить её картинкой из самого
+        Valeton Suite: это те же изображения в куда большем разрешении, чем в прошивке.
+        Вид <b>«значки в этой области»</b> режет область на отдельные картинки по пустым
+        строкам между ними и показывает каждую в рамке — сплошной лентой область выглядит
+        как рваный мусор, потому что склеивает несвязанные картинки и заезжает в данные
+        после них. Клик по значку подставляет его точное смещение и высоту.
       </div>
             </div>
 <div class="grid" id="tiles"></div>
@@ -225,15 +456,15 @@ dialog::backdrop{background:#0009}
         <label class="meta"><input type="checkbox" id="qcase" onchange="loadStrings()"> Aa</label>
         <span class="meta" id="scount"></span>
       </div>
-      <div class="hint">Only runs that look like real text and sit among other strings are
-        listed — the firmware is full of printable byte sequences that are not text at all.
-        Edits are written in place; the room column is the hard limit in bytes.
+      <div class="hint">В списке только то, что похоже на настоящий текст и стоит среди
+        других строк: в прошивке полно печатаемых байтов, которые текстом вовсе не являются.
+        Правки пишутся на место; колонка «место» — жёсткий предел в байтах.
         Enter в строке — применить её. «Заменить» меняет подстроку только в текущем
         совпадении (подсвечено), «Заменить все» — во всех найденных. Строка, которая
-        после замены не влезает в room, пропускается и попадает в отчёт.</div>
+        после замены не влезает в «место», пропускается и попадает в отчёт.</div>
       <table id="stbl"><thead><tr>
-        <th style="width:110px">offset</th><th>text</th>
-        <th style="width:80px">bytes</th><th style="width:80px">room</th>
+        <th style="width:110px">смещение</th><th>текст</th>
+        <th style="width:80px">байт</th><th style="width:80px">место</th>
       </tr></thead><tbody></tbody></table>
     </div>
   </section>
@@ -241,11 +472,99 @@ dialog::backdrop{background:#0009}
   <!-- ---------------- device ---------------- -->
   <!-- ---------------- layout ---------------- -->
   <section id="lay" hidden>
+    <div class="card" id="lxcard">
+      <div class="row">
+        <b class="meta">Экран</b>
+        <select id="lxscr" style="min-width:250px" onchange="lxLoad()"></select>
+        <div class="lx-seg" role="group" aria-label="Масштаб">
+          <a data-s="1" onclick="lxScale(1)">1×</a><a data-s="2" onclick="lxScale(2)">2×</a><a data-s="3" onclick="lxScale(3)">3×</a>
+        </div>
+        <label class="meta"><input type="checkbox" id="lxframes" onchange="lxPlace()"> рамки</label>
+        <label class="meta"><input type="checkbox" id="lxgrid" onchange="lxPlace()"> сетка</label>
+        <label class="meta" id="lxphotolbl" hidden><input type="checkbox" id="lxphoto" onchange="lxPaint()"> фото
+          <input type="range" id="lxphotoop" min="10" max="100" value="50" style="width:80px" oninput="lxPhotoOp()"></label>
+        <div class="spacer"></div>
+        <span id="lxstate" class="meta"></span>
+        <button onclick="lxReset()" id="lxreset" disabled>Сбросить правки</button>
+        <button class="primary" id="lxapply" onclick="lxApply()" disabled>Записать в прошивку</button>
+      </div>
+      <div class="hint">
+        Экран рисует <b>сама прошивка</b>: её интерфейс (LVGL) запускается в эмуляторе,
+        и каждый виджет возвращается отдельным слоем — со своими шрифтами, картинками
+        и цветами, как на педали. Тащи виджет мышью (вместе с содержимым), тяни
+        уголок — меняется размер; стрелки двигают выделенный на 1 px, с Shift — на 10.
+        После каждого отпускания экран <b>перерисовывается прошивкой заново</b> с твоими
+        числами, так что видно ровно то, что покажет педаль. <b>Записать</b> меняет эти
+        константы в коде.<br>
+        Двигается только то, что в коде задано числом. Если число общее (одна
+        инструкция ставит несколько виджетов, например ряд плиток), сдвинутся все, кто
+        его использует, — об этом скажет панель справа. Число должно влезть в ту же
+        инструкцию: <code>movs</code> держит 0–255.
+        Экран показывает состояние педали «с нуля» — пресет 001, пустое имя, нулевые
+        значения: содержимое берётся из памяти педали, которой в прошивке нет.
+      </div>
+      <div class="lx-wrap">
+        <div class="lx-stage">
+          <div id="lxcanvas" tabindex="0" onkeydown="lxKey(event)"></div>
+          <div class="lx-foot">
+            <span id="lxinfo" class="meta"></span>
+            <div class="spacer"></div>
+            <button onclick="lxExport()">Скачать PNG</button>
+          </div>
+          <details class="lx-photo" id="lxphotobox">
+            <summary class="meta">Сравнить с фото экрана</summary>
+            <div class="row" style="margin-top:8px">
+              <label class="meta"><input type="file" id="lxphotofile" accept="image/*"
+                     style="width:170px" onchange="lxPhotoUpload()"></label>
+              <button onclick="lxPhotoDrop()">Убрать фото</button>
+            </div>
+            <div class="row" id="lxcroprow" hidden>
+              <label>слева <input type="range" id="lxcl" min="0" max="45" value="0" style="width:90px" oninput="lxCrop()"></label>
+              <label>сверху <input type="range" id="lxct" min="0" max="45" value="0" style="width:90px" oninput="lxCrop()"></label>
+              <label>справа <input type="range" id="lxcr" min="55" max="100" value="100" style="width:90px" oninput="lxCrop()"></label>
+              <label>снизу <input type="range" id="lxcb" min="55" max="100" value="100" style="width:90px" oninput="lxCrop()"></label>
+            </div>
+          </details>
+        </div>
+        <div class="lx-side">
+          <div id="lxinsp" class="lx-insp"><span class="meta">выбери виджет на экране или в списке</span></div>
+          <div class="row lx-sub"><b class="meta">Слои</b>
+            <label class="meta"><input type="checkbox" id="lxonlyedit" onchange="lxTree()"> только подвижные</label>
+          </div>
+          <div id="lxtree" class="lx-tree"></div>
+          <div class="row lx-sub"><b class="meta">Свои картинки</b>
+            <label class="pre-open">Добавить…<input type="file" accept="image/*" onchange="lxAddPic(this)"></label>
+            <button id="lxbakeall" onclick="lxEmbedNew()" disabled title="вшить все картинки новыми виджетами">Вшить в прошивку</button>
+          </div>
+          <div class="hint" style="margin-top:0">Ложатся поверх экрана в цветах RGB565, как их
+            показал бы дисплей. <b>«Вшить в прошивку»</b> добавляет их на экран настоящими
+            виджетами — прошивка получает крохотную вставку кода, которая их рисует; результат
+            сперва показывается так, как его нарисует педаль. Кнопка <b>«заменить»</b> у картинки
+            вписывает её вместо уже существующей на экране (только данные, без кода).</div>
+          <div id="lxpics"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- предпросмотр вшивания -->
+    <dialog id="lxembed">
+      <div><b>Так это будет на педали</b>
+        <div class="meta" id="lxembedmeta" style="margin:6px 0 10px"></div>
+        <img id="lxembedimg" style="width:100%;max-width:640px;image-rendering:pixelated;border-radius:8px;background:#000">
+        <div class="row" style="margin-top:14px;justify-content:flex-end">
+          <button onclick="$('#lxembed').close()">Отмена</button>
+          <button class="primary" id="lxembedok">Записать в прошивку</button>
+        </div>
+      </div>
+    </dialog>
+
+    <div id="lystatic" hidden>
     <div class="card">
+      <div class="hint" id="lystaticwhy" style="margin:0 0 10px;color:var(--warn)"></div>
       <div class="row">
         <b class="meta">Экран</b>
         <select id="lyscr" style="min-width:220px" onchange="lyLoad()"></select>
-        <button onclick="lyInit()">Перечитать</button>
+        <button onclick="lyStaticInit()">Перечитать</button>
         <label class="meta"><input type="file" id="lyphoto" accept="image/*"
                style="width:150px" onchange="lyUpload()"> фото экрана</label>
         <label class="meta"><input type="checkbox" id="lyreal" onchange="lyDraw()"> набросок с картинками</label>
@@ -296,6 +615,7 @@ dialog::backdrop{background:#0009}
         </div>
       </div>
     </div>
+    </div>
   </section>
 
   <!-- ---------------- NAM ---------------- -->
@@ -321,7 +641,7 @@ dialog::backdrop{background:#0009}
         карману процессору.<br><br>
 
         <b>Порядок действий:</b> выбрать файл → <b>Разобрать</b> → посмотреть, сколько
-        теряет стоковый вариант → <b>Обучить</b> → <b>Сделать .namb</b>.
+        теряет стоковый вариант → <b>Обучить</b> → <span class="local-only"><b>Сделать .namb</b>.</span><span class="web-only"><b>Скачать .nam</b> и загрузить его в Valeton Suite.</span>
       </div>
     </div>
 
@@ -412,7 +732,8 @@ dialog::backdrop{background:#0009}
       <div class="row">
         <b class="meta">4. Результат</b>
         <input id="nmout" placeholder="обученный .nam" style="flex:1;min-width:340px">
-        <button class="primary" onclick="namConvert()">Сделать .namb</button>
+        <button class="primary local-only" onclick="namConvert()">Сделать .namb</button>
+        <button class="web-only" onclick="namDownload()">Скачать .nam</button>
         <button onclick="namCheck()">Сверить с учителем</button>
       </div>
       <div class="hint">
@@ -427,30 +748,78 @@ dialog::backdrop{background:#0009}
         замерена на живой педали. Если после загрузки появится предупреждение о
         перегрузке — возьми 4 канала вместо 5, или разгрузи остальную цепочку.
       </div>
+      <div class="hint web-only">
+        <b>Здесь, в MUZLO</b>, обучение идёт на сервере, а обученный <code>.nam</code>
+        скачивается кнопкой выше и загружается в Valeton Suite как обычная капча — Suite
+        сам сделает из него <code>.namb</code>, сохранив обученный размер.
+      </div>
       <div id="nmconv" class="hint"></div>
     </div>
   </section>
 
   <section id="dev" hidden>
     <div class="card">
+      <div class="row"><b class="meta">Эмулятор — педаль вживую</b>
+        <a href="pedal" target="_blank"><button>🎛 Открыть эмулятор</button></a></div>
+      <div class="hint">
+        Настоящая прошивка (та, что открыта) крутится в эмуляторе, а вы тыкаете её кнопки и
+        футсвитчи, как на живой педали. Реальный экран GP-150, реальная реакция. Если открыть
+        прошивку с банками — банки и переключение пресетов работают по-настоящему.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row"><b class="meta">Банки на футсвитчах</b></div>
+      <div class="hint">
+        Собирает копию открытой прошивки, где два футсвитча дают <b>банки</b>: одиночный тап —
+        пресет внутри банка, <b>двойной тап по FS1</b> — банк вверх, <b>по FS2</b> — вниз. Патч
+        проверяется в эмуляторе (нажатия попадают в нужные пресеты, все экраны рисуются как в
+        стоке) и только тогда пишется. Отдельный .bin — прошивается через Valeton Suite.
+      </div>
       <div class="row">
-        <input id="dvpath" placeholder="firmware to flash…" style="flex:1;min-width:320px">
-        <button onclick="devPick()">Browse…</button>
-        <button onclick="devCheck()">Check</button>
-        <button onclick="devScan()">Rescan ports</button>
+        <label>банков <input id="bkBanks" type="number" value="5" min="1" max="66" style="width:70px"></label>
+        <label>в банке <input id="bkSize" type="number" value="3" min="1" max="50" style="width:70px"></label>
+        <label>окно 2× тапа, мс <input id="bkWin" type="number" value="350" min="100" max="2000" style="width:80px"></label>
+        <button onclick="bankBuild()" id="bkBtn">Собрать прошивку с банками</button>
+      </div>
+      <div id="bkState" class="hint"></div>
+    </div>
+
+    <div class="card web-only">
+      <div class="row"><b class="meta">Прошивка педали</b></div>
+      <div class="hint">
+        Прошить GP-150 из браузера нельзя: педаль подключена к вашему компьютеру, а пишет в
+        неё программа <b>Valeton Suite</b>. Порядок такой: соберите прошивку здесь
+        («Собрать и скачать»), подключите педаль по USB, откройте Valeton Suite → обновление
+        прошивки → выберите скачанный файл.
       </div>
       <div class="hint">
-        This drives Valeton Suite's own device library, so a file is validated by
-        exactly the code that validates it in Suite. <b>Check</b> reports the vendor's
-        <code>checkCrc()</code>: 0 accepted, −1 checksum mismatch, −2 truncated. A build
-        whose whole-file CRC was not restamped fails here while every region CRC still
-        verifies — that is the failure this tab exists to catch.
+        Перед этим файл стоит проверить: контрольные суммы каждой области и всего файла — то
+        же, что проверяет Suite перед записью. Устаревшая сумма всего файла — самая частая
+        причина, по которой Suite отказывается прошивать.
+      </div>
+      <div class="vs-files" id="devfiles"></div>
+      <div id="dvwebstate" class="hint"></div>
+    </div>
+    <div class="card local-only">
+      <div class="row">
+        <input id="dvpath" placeholder="файл прошивки…" style="flex:1;min-width:320px">
+        <button onclick="devPick()">Обзор…</button>
+        <button onclick="devCheck()">Проверить</button>
+        <button onclick="devScan()">Обновить порты</button>
+      </div>
+      <div class="hint">
+        Здесь работает собственная библиотека устройств Valeton Suite, поэтому файл
+        проверяется ровно тем кодом, которым его проверяет Suite. <b>Проверить</b> показывает
+        ответ вендорского <code>checkCrc()</code>: 0 — принят, −1 — не сходится сумма, −2 —
+        файл обрезан. Сборка, у которой не пересчитали сумму всего файла, падает именно
+        здесь, хотя суммы всех областей сходятся, — ради этой ошибки вкладка и существует.
       </div>
       <div id="dvstate" class="hint"></div>
       <div class="row">
-        <button id="dvflash" onclick="devFlash()">Flash device</button>
-        <label class="meta"><input type="checkbox" id="dvall"> show port polling in the log</label>
-        <label class="meta"><input type="checkbox" id="dvfollow" checked onchange="devFollow()"> follow log</label>
+        <button id="dvflash" onclick="devFlash()">Прошить педаль</button>
+        <label class="meta"><input type="checkbox" id="dvall"> показывать в журнале опрос портов</label>
+        <label class="meta"><input type="checkbox" id="dvfollow" checked onchange="devFollow()"> следить за журналом</label>
         <span class="meta" id="dvlogmeta"></span>
       </div>
       <pre id="dvlog" style="max-height:340px;overflow:auto;background:#111318;
@@ -458,11 +827,70 @@ dialog::backdrop{background:#0009}
     </div>
   </section>
 
+  <!-- ---------------- presets ---------------- -->
+  <section id="pre" hidden>
+    <div class="card">
+      <div class="row">
+        <b class="meta">Педаль по USB</b>
+        <span class="tag" id="pmstate">не подключена</span>
+        <div class="spacer" style="flex:1"></div>
+        <button onclick="pmConnect()" id="pmconn">Подключить педаль</button>
+      </div>
+      <div class="hint" id="pmhint">
+        Подключите GP-150 кабелем USB и закройте Valeton Suite: два редактора на одном порту мешают
+        друг другу. Работает в Chrome, Edge и приложении MUZLO, браузер спросит разрешение на MIDI.
+      </div>
+      <div class="row pm-live" hidden>
+        <label class="meta">Пресет на педали
+          <input type="number" id="pmslot" min="1" max="200" value="1" style="width:74px"></label>
+        <button onclick="pmSelect()">Включить</button>
+        <button onclick="pmReadCurrent()">Прочитать текущий</button>
+        <label class="meta">Банки по
+          <input type="number" id="pmbanksize" min="1" max="50" value="3" style="width:60px" onchange="pmBankView()"></label>
+        <button onclick="pmBankView()">Показать банки</button>
+        <label class="meta" title="Переключатели блоков и громкость сразу уходят в педаль по MIDI CC">
+          <input type="checkbox" id="pmlive" checked> живое управление</label>
+      </div>
+      <div class="pm-banks" id="pmbanks"></div>
+      <div class="pm-names" id="pmnames"></div>
+    </div>
+
+    <div class="pre-wrap">
+      <div class="card pre-list">
+        <div class="row">
+          <b class="meta">Файлы пресетов</b>
+          <div class="spacer" style="flex:1"></div>
+          <label class="pre-open"><input type="file" id="prefile" accept=".prst" multiple onchange="preOpenFiles(this.files);this.value=''">Открыть .prst…</label>
+        </div>
+        <div class="hint">Экспорт из Valeton Suite: по одному файлу на пресет, 1128 байт.</div>
+        <div id="prelist"></div>
+      </div>
+
+      <div class="card pre-ed" id="preed">
+        <div class="hint" id="preempty">Откройте пресет из файла или прочитайте текущий с педали.</div>
+        <div id="prebody" hidden>
+          <div class="row">
+            <label class="meta">Имя <input id="prename" maxlength="13" style="width:170px" oninput="preSetName(this.value)"></label>
+            <label class="meta">Номер <input type="number" id="preidx" min="1" max="200" style="width:74px" onchange="preSetIdx(this.value)"></label>
+            <label class="meta">Темп <input type="number" id="prebpm" min="40" max="300" style="width:74px" onchange="preSetBpm(this.value)"></label>
+            <label class="meta">Громкость <input type="range" id="prevol" min="0" max="100" oninput="preSetVol(this.value)"> <span id="prevolv"></span></label>
+            <div class="spacer" style="flex:1"></div>
+            <button onclick="preSave()">Скачать .prst</button>
+          </div>
+          <div class="pre-chain" id="prechain"></div>
+          <div id="preblocks"></div>
+          <div class="hint">Готовый файл загружается в педаль через Valeton Suite: пресеты → импорт.
+            Порядок блоков меняется стрелками на плашках цепочки.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ---------------- font ---------------- -->
   <section id="fnt" hidden>
     <div class="card">
       <div class="row">
-        <b class="meta">Your font</b>
+        <b class="meta">Шрифт</b>
         <select id="fontsel" style="min-width:220px" onchange="fontPreview()"></select>
         <input type="file" id="fontfile" accept=".ttf,.otf" style="width:190px" onchange="uploadFont()">
         <button onclick="uploadFont()">Добавить шрифт</button>
@@ -470,31 +898,31 @@ dialog::backdrop{background:#0009}
       </div>
       <div id="fsample" style="margin:2px 0 6px"></div>
       <div class="row">
-        <label>Text <input id="ftext" style="width:200px" value="GP-150" oninput="fontPreview()"></label>
-        <label>Size <input type="number" id="fsize" value="0" min="0" max="200" style="width:70px" oninput="fontPreview()"></label>
-        <label>Colour <input type="color" id="fcolor" value="#ffffff" oninput="fontPreview()"></label>
-        <label>Outline <input type="number" id="foutline" value="0" min="0" max="8" style="width:60px" oninput="fontPreview()">
+        <label>Текст <input id="ftext" style="width:200px" value="GP-150" oninput="fontPreview()"></label>
+        <label>Кегль <input type="number" id="fsize" value="0" min="0" max="200" style="width:70px" oninput="fontPreview()"></label>
+        <label>Цвет <input type="color" id="fcolor" value="#ffffff" oninput="fontPreview()"></label>
+        <label>Обводка <input type="number" id="foutline" value="0" min="0" max="8" style="width:60px" oninput="fontPreview()">
           <input type="color" id="focolor" value="#000000" oninput="fontPreview()"></label>
-        <label>Align <select id="falign" onchange="fontPreview()">
-          <option value="center">centre</option><option value="left">left</option><option value="right">right</option>
+        <label>Выравнивание <select id="falign" onchange="fontPreview()">
+          <option value="center">по центру</option><option value="left">слева</option><option value="right">справа</option>
         </select></label>
-        <label>Nudge y <input type="number" id="fdy" value="0" style="width:60px" oninput="fontPreview()"></label>
+        <label>Сдвиг по y <input type="number" id="fdy" value="0" style="width:60px" oninput="fontPreview()"></label>
       </div>
       <div class="row">
-        <label>Slot <input id="ftarget" style="width:110px" placeholder="0x1164BC" oninput="fontPreview()"></label>
-        <label>W <input type="number" id="ftw" value="80" style="width:70px" oninput="fontPreview()"></label>
-        <label>H <input type="number" id="fth" value="102" style="width:70px" oninput="fontPreview()"></label>
+        <label>Слот <input id="ftarget" style="width:110px" placeholder="0x1164BC" oninput="fontPreview()"></label>
+        <label>Ш <input type="number" id="ftw" value="80" style="width:70px" oninput="fontPreview()"></label>
+        <label>В <input type="number" id="fth" value="102" style="width:70px" oninput="fontPreview()"></label>
         <button onclick="pickSlotForText()">Взять из индекса…</button>
-        <label class="meta"><input type="checkbox" id="fover" checked onchange="fontPreview()"> draw over the picture</label>
-        <label class="meta"><input type="checkbox" id="fkeep"> keep alpha byte</label>
+        <label class="meta"><input type="checkbox" id="fover" checked onchange="fontPreview()"> рисовать поверх картинки</label>
+        <label class="meta"><input type="checkbox" id="fkeep"> сохранять байт прозрачности</label>
         <div class="spacer"></div>
-        <button class="primary" onclick="applyText()">Write it in</button>
+        <button class="primary" onclick="applyText()">Вписать</button>
       </div>
       <div class="hint">
-        <b>Size 0</b> means as large as fits the slot. With <b>draw over</b> off the slot
-        is cleared to transparent first, so only the lettering remains &mdash; that is how
-        you put a word where a picture was. Fonts you add are copied into
-        <code>studio/fonts</code>; the installed ones are opened where they lie.
+        <b>Кегль 0</b> — самый крупный, какой влезает в слот. Если выключить <b>«рисовать
+        поверх»</b>, слот сначала очищается до прозрачного и остаётся только надпись &mdash;
+        так слово ставится на место картинки. Добавленные шрифты хранятся в вашей папке,
+        установленные открываются там, где лежат.
       </div>
       <div id="fprev" class="grid"></div>
     </div>
@@ -540,8 +968,8 @@ dialog::backdrop{background:#0009}
         цвет под ней читаются с самой плашки, так что серая останется серой, а цветная
         своего цвета — меняется только начертание, не палитра.<br>
         Слово ищется само, но <b>что именно там написано, файл не знает</b> — это
-        картинка. Один раз впиши подписи в поля, они сохранятся в
-        <code>studio/captions.json</code>, и дальше смена шрифта у всех надписей — одна
+        картинка. Один раз впиши подписи в поля, они сохранятся в твоей папке
+        (<code>captions.json</code>), и дальше смена шрифта у всех надписей — одна
         кнопка. Слева показано, как есть; справа — как станет.
       </div>
       <div id="llist" style="max-height:460px;overflow:auto"></div>
@@ -571,21 +999,13 @@ dialog::backdrop{background:#0009}
         Слоты с пустым текстом пропускаются, даже если отмечены.
       </div>
       <div id="blist" style="max-height:420px;overflow:auto"></div>
-      <div class="hint">
-        The pedal's <b>own</b> UI font is not in this file &mdash; not as 1-bit glyphs, not
-        as an anti-aliased sheet, not behind a glyph-descriptor table. Every 32 KB of the
-        payload was rendered as a bitmap and looked at, and the structural searches came
-        back empty; what is in there is artwork, audio, code and tables. So the menus
-        cannot be re-typefaced yet. What this tab does instead is put <i>your</i> lettering
-        into the artwork, which is what the logo and label tiles are.
-      </div>
     </div>
   </section>
 
   <!-- ---------------- info ---------------- -->
   <section id="inf" hidden>
     <div class="card"><table id="sectbl"><thead><tr>
-      <th>region</th><th>flash</th><th>offset</th><th>length</th><th>CRC</th>
+      <th>область</th><th>адрес во флеше</th><th>смещение</th><th>длина</th><th>CRC</th>
     </tr></thead><tbody></tbody></table></div>
     <div class="card"><div id="log"></div></div>
   </section>
@@ -594,7 +1014,7 @@ dialog::backdrop{background:#0009}
 <dialog id="dlg">
   <div id="dlgbody"></div>
   <div class="row" style="margin-top:12px;justify-content:flex-end">
-    <button onclick="dlg.close()">Cancel</button>
+    <button onclick="dlg.close()">Отмена</button>
     <button class="primary" id="dlgok">OK</button>
   </div>
 </dialog>
@@ -607,14 +1027,14 @@ let ST=null, REG=null, DIRTY=new Set();
 /* Slots located by hand in GP-150 V1.1.1 (payload offsets). Starting points,
    not gospel - use Auto and +-row to fine-tune. */
 const PRESETS=[
- {n:'menu icons 32px',        off:0x0B7000, w:32,  h:32},
- {n:'NAM / fx icons 80px',    off:0x27C000, w:80,  h:80},
- {n:'amp + cab A 172px',      off:0x0C4800, w:172, h:83},
- {n:'amp + cab B 172px',      off:0x0D0800, w:172, h:130},
- {n:'drum kit 152px',         off:0x0A6800, w:152, h:148},
- {n:'pedal calibration 112px',off:0x0E1000, w:112, h:112},
- {n:'small elements 34px',    off:0x1EA800, w:34,  h:34},
- {n:'font glyphs 8px',        off:0x2A9000, w:8,   h:16},
+ {n:'значки меню 32px',        off:0x0B7000, w:32,  h:32},
+ {n:'значки NAM и эффектов 80px',    off:0x27C000, w:80,  h:80},
+ {n:'усилитель + кабинет A 172px',      off:0x0C4800, w:172, h:83},
+ {n:'усилитель + кабинет B 172px',      off:0x0D0800, w:172, h:130},
+ {n:'драм-машина 152px',         off:0x0A6800, w:152, h:148},
+ {n:'калибровка педали 112px',off:0x0E1000, w:112, h:112},
+ {n:'мелкие элементы 34px',    off:0x1EA800, w:34,  h:34},
+ {n:'глифы шрифта 8px',        off:0x2A9000, w:8,   h:16},
 ];
 const $=s=>document.querySelector(s);
 const log=(m,c='')=>{const d=$('#log');d.innerHTML+=`<div class="${c}">${m}</div>`;d.scrollTop=1e9;};
@@ -626,7 +1046,8 @@ async function api(p,o){
   return j}
 
 function tab(n){document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.tab===n));
-  ['gfx','str','fnt','lay','nam','inf','dev'].forEach(s=>$('#'+s).hidden=(s!==n));
+  ['gfx','str','fnt','lay','nam','pre','inf','dev'].forEach(s=>$('#'+s).hidden=(s!==n));
+  if(n==='pre')preInit();
   if(n==='str')loadStrings(); if(n==='inf')fillInfo(); if(n==='dev')devInit();
   if(n==='fnt') fontInit();
   if(n==='nam')namInit();
@@ -640,7 +1061,7 @@ let NM={pos:0,timer:null,dir:null};
 function namInit(){ if(!NM.dir) NM.dir=''; }
 
 async function namBrowse(dir){
-  const d=await api('/api/browse?ext=.nam&dir='+encodeURIComponent(
+  const d=await api('api/browse?ext=.nam&dir='+encodeURIComponent(
       dir!==undefined?dir:(NM.dir||$('#nmpath').value.replace(/[^\\\/]*$/,''))));
   NM.dir=d.dir;
   const box=$('#nmfiles'); box.style.display='';
@@ -654,7 +1075,7 @@ function namPick(p){ $('#nmpath').value=p; $('#nmfiles').style.display='none'; n
 
 async function namLook(){
   const p=$('#nmpath').value.trim(); if(!p){log('укажи файл капчи','r');return}
-  const d=await api('/api/nam?path='+encodeURIComponent(p));
+  const d=await api('api/nam?path='+encodeURIComponent(p));
   $('#nmabout').innerHTML=`<b>${d.name}</b>${d.gear?' — '+d.gear:''} · ${d.container}, NAM ${d.nam_version},
     ${d.rate} Гц · ${d.layers} слоёв, окно ${d.receptive} сэмплов
     (${(d.receptive/48).toFixed(0)} мс) · Suite ставит ${d.stock} канала, учитель ${d.teacher}`;
@@ -677,7 +1098,7 @@ async function namEsr(){
   const p=$('#nmpath').value.trim(); if(!p){log('укажи файл капчи','r');return}
   $('#nmesr').textContent='считаю…';
   const st=$('#nmout').value.trim();
-  const d=await api('/api/nam_esr?path='+encodeURIComponent(p)+(st?'&student='+encodeURIComponent(st):''));
+  const d=await api('api/nam_esr?path='+encodeURIComponent(p)+(st?'&student='+encodeURIComponent(st):''));
   $('#nmesr').innerHTML=`<div class="meta">против восьмиканальной, ${d.seconds} с DI (${d.di})</div>`+
     d.rows.map(r=>`${r.label} (${r.channels} кан.) — ESR <b>${r.esr.toFixed(5)}</b> (${r.db} dB)`).join('<br>');
 }
@@ -685,7 +1106,7 @@ async function namEsr(){
 async function namTrain(){
   const p=$('#nmpath').value.trim(); if(!p){log('укажи файл капчи','r');return}
   $('#nmlog').textContent=''; NM.pos=0;
-  await api('/api/nam_train',{method:'POST',headers:{'Content-Type':'application/json'},
+  await api('api/nam_train',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({path:p,channels:+$('#nmch').value,
       minutes:+$('#nmmin').value,seconds:+$('#nmsec').value})});
   $('#nmgo').disabled=true; $('#nmstop').disabled=false;
@@ -695,12 +1116,12 @@ async function namTrain(){
 }
 
 async function namStop(){
-  await api('/api/nam_stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  await api('api/nam_stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
   $('#nmstate').textContent='останавливаю после текущего шага…';
 }
 
 async function namPoll(){
-  const d=await api('/api/nam_log?pos='+NM.pos);
+  const d=await api('api/nam_log?pos='+NM.pos);
   NM.pos=d.pos;
   if(d.lines.length){
     const el=$('#nmlog'); el.textContent+=d.lines.join('\n')+'\n'; el.scrollTop=el.scrollHeight;
@@ -721,7 +1142,7 @@ async function namCheck(){ await namEsr(); }
 
 async function namConvert(){
   const p=$('#nmout').value.trim(); if(!p){log('сначала обучи модель','r');return}
-  const d=await api('/api/nam_convert',{method:'POST',headers:{'Content-Type':'application/json'},
+  const d=await api('api/nam_convert',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({path:p})});
   if(!d.ok){log(d.error,'r');return}
   const h=d.header;
@@ -732,18 +1153,21 @@ async function namConvert(){
 }
 
 async function refresh(){
-  ST=await api('/api/state');
-  if(!ST.loaded){$('#fwinfo').textContent='no firmware loaded';return}
-  $('#fwinfo').innerHTML=`<b>${ST.model}</b> ${ST.version} · ${ST.packed?'LZO-packed':'raw'} ·
-     ${(ST.file_size/1048576).toFixed(2)} MB · ${ST.regions.length} graphics regions · ${ST.strings} strings`;
-  $('#edits').textContent=ST.edits+' edits';
+  ST=await api('api/state');
+  // another firmware, or every edit thrown away: the drawn screen is stale
+  LX.shot=null; LX.pending={}; LX.sid=null;
+  if(!ST.loaded){$('#fwinfo').textContent='прошивка не открыта';return}
+  if(!$('#lay').hidden) lyInit();
+  $('#fwinfo').innerHTML=`<b>${ST.model}</b> ${ST.version} · ${ST.packed?'сжата LZO':'без сжатия'} ·
+     ${(ST.file_size/1048576).toFixed(2)} МБ · областей графики: ${ST.regions.length} · строк: ${ST.strings}`;
+  $('#edits').textContent='правок: '+ST.edits;
   $('#edits').className='tag'+(ST.edits?' ok':'');
   const sel=$('#region');sel.innerHTML='';
   ST.regions.forEach(r=>{const o=document.createElement('option');
     o.value=r.id;o.textContent=`0x${r.off.toString(16).toUpperCase().padStart(6,'0')} · ${(r.bytes/1024|0)} KB · ~${r.width}px`;
     sel.appendChild(o)});
   const ps=$('#preset');
-  ps.innerHTML='<option value="">— pick —</option>';
+  ps.innerHTML='<option value="">— выбрать —</option>';
   PRESETS.forEach((p,i)=>{const o=document.createElement('option');
     o.value=i;o.textContent=p.n;ps.appendChild(o)});
   if(ST.regions.length){
@@ -768,7 +1192,7 @@ function usePreset(){
   if(r){REG=r; $('#region').value=r.id;}
   $('#off').value='0x'+p.off.toString(16).toUpperCase();
   $('#w').value=p.w; $('#h').value=p.h;
-  log(`preset: ${p.n} @0x${p.off.toString(16).toUpperCase()} ${p.w}x${p.h}`);
+  log(`слот: ${p.n} @0x${p.off.toString(16).toUpperCase()} ${p.w}x${p.h}`);
   drawTiles();
 }
 async function autoWidth(){
@@ -778,12 +1202,12 @@ async function autoWidth(){
   // across all of it describes whichever group is largest, not the one you are
   // looking at.
   const span=Math.min(24576,Math.max(8192,curEnd()-off));
-  const d=await api(`/api/stride?off=${off}&span=${span}`);
+  const d=await api(`api/stride?off=${off}&span=${span}`);
   const avail=Math.max(0,curEnd()-off);
   const maxRows=Math.floor(avail/(d.width*3));
   $('#w').value=d.width;
   $('#h').value=Math.max(4,Math.min(d.width,maxRows));   // always fits at least once
-  log(`auto at 0x${off.toString(16).toUpperCase()}: ${$('#w').value}x${$('#h').value}`);
+  log(`авто для 0x${off.toString(16).toUpperCase()}: ${$('#w').value}x${$('#h').value}`);
   drawTiles();
 }
 function nudge(d){
@@ -813,20 +1237,20 @@ function drawTiles(){
     const off=start+k*per;
     const d=document.createElement('div');
     d.className='tile'+(DIRTY.has(off)?' dirty':'');
-    d.innerHTML=`<img src="/api/image?off=${off}&w=${w}&h=${h}&scale=${z}&t=${Date.now()}"
+    d.innerHTML=`<img src="api/image?off=${off}&w=${w}&h=${h}&scale=${z}&t=${Date.now()}"
                       width="${w*z}" height="${h*z}">
                  <div class="n">${k} · 0x${off.toString(16).toUpperCase()}</div>`;
     d.onclick=e=>{ e.shiftKey ? pickFromAssets(off,w,h) : replaceOne(off,w,h); };
-    d.title='click: replace from a file   ·   shift+click: pick Suite artwork';
+    d.title='клик — заменить из файла   ·   shift+клик — картинка из Suite';
     g.appendChild(d);
   }
   if(!n){
     const avail=Math.max(0,curEnd()-start);
     const rows=Math.floor(avail/(w*3));
-    g.innerHTML=`<div class="hint">No whole tile fits: ${w}&times;${h} needs ${w*h*3} bytes but
-      only ${avail} remain here. This offset has room for <b>${rows}</b> rows —
+    g.innerHTML=`<div class="hint">Целая плитка не влезает: ${w}&times;${h} нужно ${w*h*3} байт,
+      а здесь осталось ${avail}. С этого смещения помещается <b>${rows}</b> строк —
       <a href="#" onclick="$('#h').value=${Math.max(4,rows)};drawTiles();return false"
-         style="color:var(--accent)">use ${Math.max(4,rows)}</a>.</div>`;
+         style="color:var(--accent)">взять ${Math.max(4,rows)}</a>.</div>`;
   }
 }
 
@@ -842,11 +1266,11 @@ async function drawCurated(){
   const g=$('#tiles'), z=+$('#zoom').value;
   g.innerHTML='';
   let d;
-  try{ d=await api('/api/curated'); }
-  catch(_){ g.innerHTML='<div class="hint">failed</div>'; return }
+  try{ d=await api('api/curated'); }
+  catch(_){ g.innerHTML='<div class="hint">не получилось</div>'; return }
   if(!d.items.length){
-    g.innerHTML=`<div class="hint">No image descriptors in this file. Use
-      <b>index + everything the scan finds</b> — and expect to sift it.</div>`;
+    g.innerHTML=`<div class="hint">В этом файле нет дескрипторов картинок. Возьмите вид
+      <b>«индекс + всё, что нашёл поиск»</b> — и приготовьтесь отсеивать.</div>`;
     return;
   }
   const all=$('#doubtful').checked;
@@ -855,7 +1279,7 @@ async function drawCurated(){
   items.forEach(ic=>{
     const el=document.createElement('div');
     el.className='tile'+(DIRTY.has(ic.off)?' dirty':'')+(ic.grade&&ic.grade!=='art'?' doubt':'');
-    el.innerHTML=`<img src="/api/image?off=${ic.off}&w=${ic.w}&h=${ic.h}&scale=${z}&t=${Date.now()}"
+    el.innerHTML=`<img src="api/image?off=${ic.off}&w=${ic.w}&h=${ic.h}&scale=${z}&t=${Date.now()}"
                        width="${ic.w*z}" height="${ic.h*z}">
                   <div class="n">${ic.w}&times;${ic.h}${ic.grade&&ic.grade!=='art'?' · '+ic.grade:''}</div>`;
     el.onclick=e=>{
@@ -869,13 +1293,13 @@ async function drawCurated(){
     };
     el.title=`${ic.name}  0x${ic.off.toString(16).toUpperCase()}
 `
-            +'click: replace from a file   ·   shift+click: pick Suite artwork';
+            +'клик — заменить из файла   ·   shift+клик — картинка из Suite';
     g.appendChild(el);
   });
   const art=d.items.filter(x=>x.grade==='art').length;
   const rest=d.items.length-art;
-  log(`${items.length} shown of ${d.items.length} indexed`+
-      (rest&&!all?` — ${rest} doubtful or never filled, tick “show doubtful” for them`:''),'g');
+  log(`показано ${items.length} из ${d.items.length} в индексе`+
+      (rest&&!all?` — ещё ${rest} сомнительных или пустых, для них включите «показывать сомнительные»`:''),'g');
 }
 
 /* The default view: every image the scan finds, everywhere in the firmware, on
@@ -890,10 +1314,10 @@ function drawGifs(g){
   ((ST&&ST.gifs)||[]).forEach(gf=>{
     const el=document.createElement('div');
     el.className='tile'+(DIRTY.has(gf.off)?' dirty':'');
-    el.innerHTML=`<img src="/api/gif?i=${gf.id}&t=${Date.now()}" width="${gf.w}" height="${gf.h}">
-                  <div class="n">animation · ${gf.w}&times;${gf.h} · ${gf.frames||'?'} frames
-                  <br>${(gf.len/1024).toFixed(0)} KB slot</div>`;
-    el.title=`0x${gf.off.toString(16).toUpperCase()} — click to replace with a GIF`;
+    el.innerHTML=`<img src="api/gif?i=${gf.id}&t=${Date.now()}" width="${gf.w}" height="${gf.h}">
+                  <div class="n">анимация · ${gf.w}&times;${gf.h} · кадров: ${gf.frames||'?'}
+                  <br>место ${(gf.len/1024).toFixed(0)} КБ</div>`;
+    el.title=`0x${gf.off.toString(16).toUpperCase()} — клик: заменить на GIF`;
     el.onclick=()=>replaceGif(gf.id);
     g.appendChild(el);
   });
@@ -901,29 +1325,29 @@ function drawGifs(g){
 
 async function replaceGif(i){
   const gif=await chooseFile(); if(!gif)return;
-  let r; try{ r=await api('/api/replace_gif',{method:'POST',
+  let r; try{ r=await api('api/replace_gif',{method:'POST',
       headers:{'Content-Type':'application/json'},body:JSON.stringify({i,gif})}); }
   catch(_){ return }
   DIRTY.add(r.off);
-  log(`✓ animation replaced — ${r.used} of ${r.room} bytes used`,'g');
+  log(`✓ анимация заменена — занято ${r.used} из ${r.room} байт`,'g');
   await refreshEdits(); drawTiles();
 }
 
 async function drawGallery(){
   const g=$('#tiles'), z=+$('#zoom').value;
-  g.innerHTML='<div class="hint">scanning the whole image…</div>';
+  g.innerHTML='<div class="hint">ищу по всей прошивке…</div>';
   let d;
-  try{ d=await api('/api/gallery'); }
-  catch(_){ g.innerHTML='<div class="hint">scan failed</div>'; return }
+  try{ d=await api('api/gallery'); }
+  catch(_){ g.innerHTML='<div class="hint">поиск не удался</div>'; return }
   g.innerHTML='';
-  if(!d.items.length){ g.innerHTML='<div class="hint">nothing found</div>'; return }
+  if(!d.items.length){ g.innerHTML='<div class="hint">ничего не нашлось</div>'; return }
   const all=$('#doubtful').checked;
   drawGifs(g);
   const items=d.items.filter(ic=>all||ic.grade==='art'||ic.grade===undefined);
   items.forEach(ic=>{
     const el=document.createElement('div');
     el.className='tile'+(DIRTY.has(ic.off)?' dirty':'')+(ic.grade&&ic.grade!=='art'?' doubt':'');
-    el.innerHTML=`<img src="/api/image?off=${ic.off}&w=${ic.w}&h=${ic.h}&scale=${z}&t=${Date.now()}"
+    el.innerHTML=`<img src="api/image?off=${ic.off}&w=${ic.w}&h=${ic.h}&scale=${z}&t=${Date.now()}"
                        width="${ic.w*z}" height="${ic.h*z}">
                   <div class="n">${ic.w}&times;${ic.h}${ic.grade&&ic.grade!=='art'?' · '+ic.grade:''}</div>`;
     el.onclick=e=>{
@@ -937,11 +1361,11 @@ async function drawGallery(){
     };
     el.title=`0x${ic.off.toString(16).toUpperCase()}  ${ic.w}×${ic.h}
 `
-            +'click: replace from a file   ·   shift+click: pick Suite artwork';
+            +'клик — заменить из файла   ·   shift+клик — картинка из Suite';
     g.appendChild(el);
   });
-  log(`${items.length} shown of ${d.items.length} — ${d.indexed||0} from the index, `+
-      `the rest from the scan across ${d.regions} regions`,'g');
+  log(`показано ${items.length} из ${d.items.length}: ${d.indexed||0} из индекса, `+
+      `остальное нашёл поиск по ${d.regions} областям`,'g');
 }
 
 /* Auto-split view. The region is cut at the blank rows that separate stored
@@ -950,22 +1374,22 @@ async function drawGallery(){
 async function drawIcons(){
   const w=+$('#w').value, z=+$('#zoom').value;
   const g=$('#tiles');
-  if(w<4){g.innerHTML='<div class="hint">set a width first</div>';return}
-  g.innerHTML='<div class="hint">scanning…</div>';
+  if(w<4){g.innerHTML='<div class="hint">сначала задайте ширину</div>';return}
+  g.innerHTML='<div class="hint">ищу…</div>';
   let d;
-  try{ d=await api(`/api/icons?off=${curOff()}&end=${curEnd()}&w=${w}&minh=6`); }
-  catch(_){ g.innerHTML='<div class="hint">scan failed</div>'; return }
+  try{ d=await api(`api/icons?off=${curOff()}&end=${curEnd()}&w=${w}&minh=6`); }
+  catch(_){ g.innerHTML='<div class="hint">поиск не удался</div>'; return }
   g.innerHTML='';
   if(!d.icons.length){
-    g.innerHTML=`<div class="hint">Nothing separated out at width ${w}. Either the width is
-      wrong for this region — try <b>Auto</b> — or the region is one continuous image, in
-      which case use <b>strip</b>.</div>`;
+    g.innerHTML=`<div class="hint">При ширине ${w} ничего не отделилось. Либо ширина для этой
+      области не та — попробуйте <b>Авто</b>, — либо область целиком одна картинка, и тогда
+      смотрите её <b>лентой</b>.</div>`;
     return;
   }
   d.icons.forEach((ic,k)=>{
     const el=document.createElement('div');
     el.className='tile'+(DIRTY.has(ic.off)?' dirty':'');
-    el.innerHTML=`<img src="/api/image?off=${ic.off}&w=${ic.w}&h=${ic.h}&scale=${z}&t=${Date.now()}"
+    el.innerHTML=`<img src="api/image?off=${ic.off}&w=${ic.w}&h=${ic.h}&scale=${z}&t=${Date.now()}"
                        width="${ic.w*z}" height="${ic.h*z}">
                   <div class="n">${k} · 0x${ic.off.toString(16).toUpperCase()} · ${ic.w}&times;${ic.h}</div>`;
     el.onclick=e=>{
@@ -975,10 +1399,10 @@ async function drawIcons(){
     };
     el.title=`0x${ic.off.toString(16).toUpperCase()}  ${ic.w}×${ic.h}
 `
-            +'click: replace from a file   ·   shift+click: pick Suite artwork';
+            +'клик — заменить из файла   ·   shift+клик — картинка из Suite';
     g.appendChild(el);
   });
-  log(`${d.icons.length} images separated at width ${w}`,'g');
+  log(`картинок отделено: ${d.icons.length}, ширина ${w}`,'g');
 }
 
 /* Images are stacked vertically with varying heights, not laid out on a grid,
@@ -996,13 +1420,13 @@ function drawStrip(){
     const wrap=document.createElement('div');
     wrap.className='tile'; wrap.style.padding='4px';
     const img=document.createElement('img');
-    img.src=`/api/strip?off=${off}&w=${w}&rows=${ROWS}&scale=${z}&t=${Date.now()}`;
+    img.src=`api/strip?off=${off}&w=${w}&rows=${ROWS}&scale=${z}&t=${Date.now()}`;
     img.width=w*z; img.style.cursor='crosshair';
     img.onclick=e=>{
       const row=Math.floor(e.offsetY/z);
       const at=off+row*w*3;
       $('#off').value='0x'+at.toString(16).toUpperCase();
-      log(`offset set to 0x${at.toString(16).toUpperCase()} (row ${row} of this column)`);
+      log(`смещение 0x${at.toString(16).toUpperCase()} (строка ${row} этой колонки)`);
       drawTiles();
     };
     const cap=document.createElement('div');
@@ -1014,10 +1438,10 @@ function drawStrip(){
   const bar=document.createElement('div');
   bar.className='hint';
   bar.style.width='100%';
-  bar.innerHTML=`Click anywhere in a strip to move the offset to that row.
-    Current selection: <b>0x${curOff().toString(16).toUpperCase()}</b>, ${w}&times;${h}
-    &nbsp;<button onclick="replaceOne(curOff(),${w},${h})">Replace this</button>
-    <button onclick="pickFromAssets(curOff(),${w},${h})">from Suite artwork…</button>`;
+  bar.innerHTML=`Клик по ленте переносит смещение на эту строку.
+    Сейчас выбрано: <b>0x${curOff().toString(16).toUpperCase()}</b>, ${w}&times;${h}
+    &nbsp;<button onclick="replaceOne(curOff(),${w},${h})">Заменить это</button>
+    <button onclick="pickFromAssets(curOff(),${w},${h})">из картинок Suite…</button>`;
   g.appendChild(bar);
 }
 
@@ -1029,9 +1453,9 @@ function chooseFile(){return new Promise(res=>{
 
 async function replaceOne(off,w,h){
   const png=await chooseFile(); if(!png)return;
-  await api('/api/replace',{method:'POST',headers:{'Content-Type':'application/json'},
+  await api('api/replace',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({off,w,h,png,preserve_alpha:$('#palpha').checked})});
-  DIRTY.add(off); log(`✓ tile at 0x${off.toString(16).toUpperCase()} replaced`,'g');
+  DIRTY.add(off); log(`✓ плитка 0x${off.toString(16).toUpperCase()} заменена`,'g');
   await refreshEdits(); drawTiles();
 }
 
@@ -1039,26 +1463,26 @@ async function replaceAll(){
   if(!REG)return;
   const w=+$('#w').value,h=+$('#h').value;
   const count=Math.floor(Math.max(0,curEnd()-curOff())/(w*h*3));
-  if(!count)return alert('no whole tile fits these dimensions');
-  if(!confirm(`Replace all ${count} tiles in this region with one image?`))return;
+  if(!count)return alert('с такими размерами не помещается ни одной целой плитки');
+  if(!confirm(`Заменить все ${count} плиток этой области одной картинкой?`))return;
   const png=await chooseFile(); if(!png)return;
-  await api('/api/replace_many',{method:'POST',headers:{'Content-Type':'application/json'},
+  await api('api/replace_many',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({off:curOff(),w,h,count,png,preserve_alpha:$('#palpha').checked})});
   for(let k=0;k<count;k++)DIRTY.add(curOff()+k*w*h*3);
-  log(`✓ ${count} tiles replaced from 0x${curOff().toString(16).toUpperCase()}`,'g');
+  log(`✓ заменено плиток: ${count}, от 0x${curOff().toString(16).toUpperCase()}`,'g');
   await refreshEdits(); drawTiles();
 }
 
-async function refreshEdits(){const s=await api('/api/state');
-  $('#edits').textContent=s.edits+' edits';$('#edits').className='tag'+(s.edits?' ok':'');}
+async function refreshEdits(){const s=await api('api/state');
+  $('#edits').textContent='правок: '+s.edits;$('#edits').className='tag'+(s.edits?' ok':'');}
 
 let STR=[], CUR=-1;
 
 async function loadStrings(){
   const q=$('#q').value;
-  const d=await api('/api/strings?q='+encodeURIComponent(q));
+  const d=await api('api/strings?q='+encodeURIComponent(q));
   STR=d.items; CUR=STR.length?0:-1;
-  $('#scount').textContent=`${d.total} matching, showing ${d.items.length}`;
+  $('#scount').textContent=`найдено ${d.total}, показано ${d.items.length}`;
   const tb=$('#stbl tbody');tb.innerHTML='';
   d.items.forEach((s,i)=>{
     const tr=document.createElement('tr');
@@ -1070,7 +1494,7 @@ async function loadStrings(){
     inp.onkeydown=async e=>{
       if(e.key!=='Enter')return;
       try{
-        await api('/api/string',{method:'POST',headers:{'Content-Type':'application/json'},
+        await api('api/string',{method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({off:s.off,text:inp.value})});
         s.text=inp.value;
         log(`✓ 0x${s.off.toString(16).toUpperCase()} = "${inp.value}"`,'g');
@@ -1087,8 +1511,8 @@ function markCur(scroll){
   const rows=[...$('#stbl tbody').children];
   rows.forEach((tr,i)=>{
     const on = i===CUR;
-    tr.style.background = on ? '#243447' : '';
-    tr.querySelector('input').style.outline = on ? '1px solid #4f7fbf' : '';
+    tr.style.background = on ? 'color-mix(in srgb, var(--accent) 12%, transparent)' : '';
+    tr.querySelector('input').style.outline = on ? '1px solid color-mix(in srgb, var(--accent) 70%, transparent)' : '';
   });
   if(scroll && CUR>=0 && rows[CUR]) rows[CUR].scrollIntoView({block:'center'});
 }
@@ -1113,7 +1537,7 @@ async function strReplaceOne(){
   if(CUR<0||!STR[CUR]){log('нет выбранного совпадения','r');return}
   const s=STR[CUR];
   try{
-    const r=await api('/api/string_replace',{method:'POST',
+    const r=await api('api/string_replace',{method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({find,repl,case:$('#qcase').checked,offs:[s.off]})});
     if(r.changed){
@@ -1121,7 +1545,7 @@ async function strReplaceOne(){
       log(`✓ 0x${it.off.toString(16).toUpperCase()}  "${it.was}" → "${it.now}"`,'g');
     }else if(r.skipped.length){
       const k=r.skipped[0];
-      log(`✗ не влезает: нужно ${k.need} байт, room ${k.room} — "${k.want}"`,'r');
+      log(`✗ не влезает: нужно ${k.need} байт, места ${k.room} — «${k.want}»`,'r');
     }else log('в этой строке нечего менять','r');
     const keep=CUR; await loadStrings(); CUR=Math.min(keep,STR.length-1); markCur(true);
     refreshEdits();
@@ -1133,12 +1557,12 @@ async function strReplaceAll(){
   if(!find){log('нечего искать','r');return}
   if(!confirm(`Заменить "${find}" → "${repl}" во всех найденных строках?`))return;
   try{
-    const r=await api('/api/string_replace',{method:'POST',
+    const r=await api('api/string_replace',{method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({find,repl,case:$('#qcase').checked})});
     log(`✓ заменено ${r.changed}`+(r.skipped.length?`, пропущено ${r.skipped.length} (не влезают)`:''),
         r.changed?'g':'r');
-    r.skipped.forEach(k=>log(`   ✗ 0x${k.off.toString(16).toUpperCase()} "${k.want}" — ${k.need} > room ${k.room}`,'r'));
+    r.skipped.forEach(k=>log(`   ✗ 0x${k.off.toString(16).toUpperCase()} "${k.want}" — ${k.need} > места ${k.room}`,'r'));
     await loadStrings(); refreshEdits();
   }catch(_){log('замена не удалась','r')}
 }
@@ -1148,42 +1572,65 @@ let DVPOS=-1, DVTIMER=null;
 async function devInit(){ devScan(); if(!$('#dvpath').value && ST&&ST.path) $('#dvpath').value=ST.path; devFollow(); }
 
 async function devScan(){
-  const d=await api('/api/device');
+  const d=await api('api/device');
   const line = d.ok
-    ? `MIDI in: ${d.in.length?d.in.join(', '):'(none)'} · MIDI out: ${d.out.length?d.out.join(', '):'(none)'}`
-    : `port scan failed: ${d.error}`;
+    ? `MIDI in: ${d.in.length?d.in.join(', '):'(нет)'} · MIDI out: ${d.out.length?d.out.join(', '):'(нет)'}`
+    : `порты не опросились: ${d.error}`;
   $('#dvstate').textContent = line + (d.ok && !d.in.length
-    ? '  — nothing listed usually means the GP-150 is unplugged, or Valeton Suite is holding it open.' : '');
+    ? '  — пустой список обычно значит, что GP-150 не подключена или её держит открытый Valeton Suite.' : '');
 }
 
 async function devPick(){
-  const d=await api('/api/browse?dir='+encodeURIComponent($('#dvpath').value||''));
-  const p=prompt('path to the firmware file', $('#dvpath').value||'');
+  const d=await api('api/browse?dir='+encodeURIComponent($('#dvpath').value||''));
+  const p=prompt('путь к файлу прошивки', $('#dvpath').value||'');
   if(p) $('#dvpath').value=p;
 }
 
 async function devCheck(){
   const p=$('#dvpath').value.trim();
-  if(!p){log('give a file first','r');return}
-  const d=await api('/api/validate?path='+encodeURIComponent(p));
-  if(!d.ok){log('check failed: '+d.error,'r');return}
-  const seal = d.sealed ? 'file CRC OK' : `file CRC STALE (stored 0x${d.stored.toString(16).toUpperCase()}, computed 0x${d.calc.toString(16).toUpperCase()})`;
-  const rc = d.rc===0 ? 'vendor checkCrc: 0 (accepted)'
-           : d.rc===null ? ('vendor check unavailable: '+(d.vendor_error||'')) 
-           : `vendor checkCrc: ${d.rc} (${d.rc===-1?'checksum mismatch':d.rc===-2?'truncated':'error'})`;
-  $('#dvstate').textContent=`${seal} · ${rc} · version ${d.version||'?'} · ${(d.size/1048576).toFixed(2)} MB`;
+  if(!p){log('сначала укажи файл','r');return}
+  const d=await api('api/validate?path='+encodeURIComponent(p));
+  if(!d.ok){log('проверка не удалась: '+d.error,'r');return}
+  const seal = d.sealed ? 'сумма файла верна' : `сумма файла УСТАРЕЛА (записано 0x${d.stored.toString(16).toUpperCase()}, должно быть 0x${d.calc.toString(16).toUpperCase()})`;
+  const rc = d.rc===0 ? 'checkCrc вендора: 0 (принят)'
+           : d.rc===null ? ('проверка вендора недоступна: '+(d.vendor_error||'')) 
+           : `checkCrc вендора: ${d.rc} (${d.rc===-1?'не сходится сумма':d.rc===-2?'файл обрезан':'ошибка'})`;
+  $('#dvstate').textContent=`${seal} · ${rc} · версия ${d.version||'?'} · ${(d.size/1048576).toFixed(2)} МБ`;
   log(`${seal}; ${rc}`, d.sealed&&d.rc===0?'g':'r');
+}
+
+async function bankBuild(){
+  const btn = $('#bkBtn'), st = $('#bkState');
+  const banks = +$('#bkBanks').value, size = +$('#bkSize').value, window_ = +$('#bkWin').value;
+  if(banks * size > 200){ st.textContent = 'банков × в банке не должно превышать 200 пресетов'; return; }
+  btn.disabled = true; st.textContent = 'собираю и проверяю в эмуляторе: нажатия на двух экранах и все 15 экранов до/после… (до минуты)';
+  try{
+    const d = await api('api/bank_build', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({banks, size, window: window_})});
+    if(!d.ok){ st.innerHTML = '<b style="color:var(--bad)">не собралось:</b> ' + lxEsc(d.error || ''); log('банки: ' + d.error, 'r'); btn.disabled = false; return; }
+    st.innerHTML = '✓ готово: <b>' + lxEsc(d.name) + '</b> — код по адресу ' + d.addr + ', ' +
+      d.presses + ' нажатий проверено в эмуляторе, все экраны как в стоке. ' +
+      '<a href="api/download?name=' + encodeURIComponent(d.name) + '"><button>Скачать</button></a> ' +
+      '<button onclick="openBuilt(\'' + d.name.replace(/'/g, "\\'") + '\')">Открыть в эмуляторе</button>';
+    log('банки собраны: ' + d.name, 'g');
+  }catch(e){ st.textContent = 'ошибка: ' + e; }
+  btn.disabled = false;
+}
+async function openBuilt(name){
+  await api('api/open?path=' + encodeURIComponent(name));
+  await refresh();
+  window.open('pedal', '_blank');
 }
 
 async function devFlash(){
   const p=$('#dvpath').value.trim();
-  if(!p){log('give a file first','r');return}
-  if(!confirm('Write '+p+' to the device?\n\nThis rewrites the pedal firmware.'))return;
-  log('flashing '+p+' …');
-  const d=await api('/api/flash',{method:'POST',headers:{'Content-Type':'application/json'},
+  if(!p){log('сначала укажи файл','r');return}
+  if(!confirm('Записать '+p+' в педаль?\n\nЭто перезапишет прошивку педали.'))return;
+  log('прошиваю '+p+' …');
+  const d=await api('api/flash',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({path:p,confirm:true})});
-  if(d.ok) log('deviceStartUpdate returned 0 — watch the log below','g');
-  else log('not flashed: '+d.error,'r');
+  if(d.ok) log('deviceStartUpdate вернул 0 — ход прошивки в журнале ниже','g');
+  else log('не прошито: '+d.error,'r');
 }
 
 function devFollow(){
@@ -1194,11 +1641,11 @@ function devFollow(){
 
 async function devPoll(){
   if($('#dev').hidden) return;
-  const d=await api(`/api/log?pos=${DVPOS}&all=${$('#dvall').checked?1:0}`);
+  const d=await api(`api/log?pos=${DVPOS}&all=${$('#dvall').checked?1:0}`);
   const el=$('#dvlog');
-  if(!d.ok){ el.textContent=d.error||'no log'; return }
+  if(!d.ok){ el.textContent=d.error||'журнала нет'; return }
   DVPOS=d.pos;
-  $('#dvlogmeta').textContent=`${(d.size/1048576).toFixed(1)} MB`;
+  $('#dvlogmeta').textContent=`${(d.size/1048576).toFixed(1)} МБ`;
   if(d.lines.length){
     const stick = el.scrollTop+el.clientHeight >= el.scrollHeight-30;
     el.textContent += d.lines.join('\n')+'\n';
@@ -1206,28 +1653,42 @@ async function devPoll(){
   }
 }
 
+async function launchEmu(){
+  log('building preview firmware and launching RT1064 emulator…');
+  try{
+    const d = await api('api/launch_emu',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    if(d && d.ok){
+      log(`emulator launched (PID ${d.pid}) → ${d.path}`, 'g');
+    }else{
+      log('launch failed: ' + ((d&&d.error)||'unknown error'), 'r');
+    }
+  }catch(e){
+    log('launch failed: ' + e.message, 'r');
+  }
+}
+
 async function deployDlg(){
   const suggested = (ST&&ST.path) ? ST.path.replace(/\.bin$/i,'') + ' modded.bin'
                                   : 'GP-150 modded.bin';
-  const out = prompt('Build to this file, then write it to the device:', suggested);
+  const out = prompt('Собрать в этот файл и записать в педаль:', suggested);
   if(!out) return;
-  log('build and deploy -> '+out);
+  log('сборка и прошивка → '+out);
   let d;
   try{
-    d = await api('/api/deploy',{method:'POST',headers:{'Content-Type':'application/json'},
+    d = await api('api/deploy',{method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({out, confirm:false})});
-  }catch(e){ log('deploy failed','r'); return }
+  }catch(e){ log('не получилось','r'); return }
   (d.steps||[]).forEach(x=>log('  '+x));
   if(d.error && /not confirmed/.test(d.error)){
-    if(!confirm('Verified and ready.\n\nWrite it to the device now?')){
-      log('stopped before writing; the file is built at '+out,'g'); return;
+    if(!confirm('Проверено и готово.\n\nЗаписать в педаль сейчас?')){
+      log('остановлено перед записью; файл собран: '+out,'g'); return;
     }
-    d = await api('/api/deploy',{method:'POST',headers:{'Content-Type':'application/json'},
+    d = await api('api/deploy',{method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({out, confirm:true})});
     (d.steps||[]).forEach(x=>log('  '+x));
   }
-  if(d.ok){ log('deployed','g'); tab('dev'); }
-  else log(d.error||'deploy failed', d.built?'g':'r');
+  if(d.ok){ log('прошито','g'); tab('dev'); }
+  else log(d.error||'не получилось', d.built?'g':'r');
   refreshEdits();
 }
 
@@ -1238,24 +1699,24 @@ function readFileAsDataURL(f){
 
 async function applyTexture(){
   const f=$('#texfile').files[0];
-  if(!f){log('pick an image first','r');return}
+  if(!f){log('сначала выберите картинку','r');return}
   const every=$('#texall').checked;
   const scope = every ? null : (REG ? [REG.id] : null);
-  if(!every && !scope){log('no region selected','r');return}
+  if(!every && !scope){log('область не выбрана','r');return}
   const op=+$('#texop').value;
-  const what = every ? 'every image' : ('region '+REG.id);
-  if(!confirm(`Lay "${f.name}" over ${what} at ${op}%?`))return;
-  log(`applying texture to ${what} at ${op}% …`);
+  const what = every ? 'все картинки' : ('область '+REG.id);
+  if(!confirm(`Наложить «${f.name}» на ${what}, непрозрачность ${op}%?`))return;
+  log(`накладываю текстуру на ${what}, ${op}% …`);
   const img=await readFileAsDataURL(f);
   try{
-    const d=await api('/api/texture',{method:'POST',headers:{'Content-Type':'application/json'},
+    const d=await api('api/texture',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({image:img, regions:scope,
         mode:$('#texmode').value, fit:$('#texfit').value,
         opacity:op/100, keep_alpha:$('#texalpha').checked})});
-    log(`texture applied to ${d.regions} of ${d.targets} images, `+
-        `${d.pixels.toLocaleString()} pixels`,'g');
+    log(`текстура легла на ${d.regions} из ${d.targets} картинок, `+
+        `пикселей: ${d.pixels.toLocaleString('ru-RU')}`,'g');
     refreshEdits(); drawTiles();
-  }catch(e){ log('texture failed','r') }
+  }catch(e){ log('текстура не наложилась','r') }
 }
 
 
@@ -1265,7 +1726,7 @@ async function recolour(){
               light:+$('#rclight').value/100, tint:$('#rctint').value,
               strength:+$('#rcstr').value/100, keep_alpha:true};
   try{
-    const d=await api('/api/recolor',{method:'POST',headers:{'Content-Type':'application/json'},
+    const d=await api('api/recolor',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify(body)});
     log(`✓ перекрашено ${d.regions} из ${d.targets}`+
         (d.skipped?`, ${d.skipped} пропущено как небезопасные`:''),'g');
@@ -1275,38 +1736,38 @@ async function recolour(){
 
 async function revertAll(){
   if(!confirm('Выбросить все правки и вернуться к загруженной прошивке?'))return;
-  await api('/api/revert',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  await api('api/revert',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
   DIRTY.clear(); log('откатил','g'); await refreshEdits(); drawTiles();
 }
 
 let FONTS=[], PICK_FOR_TEXT=false;
 
 async function fontInit(){
-  try{ const d=await api('/api/fonts'); FONTS=d.items; }catch(_){ return }
+  try{ const d=await api('api/fonts'); FONTS=d.items; }catch(_){ return }
   const sel=$('#fontsel'); sel.innerHTML='';
-  const groups={yours:[],system:[]};
-  FONTS.forEach(f=>groups[f.where].push(f));
-  ['yours','system'].forEach(g=>{
+  const groups={yours:[],muzlo:[],system:[]};
+  FONTS.forEach(f=>(groups[f.where]||groups.system).push(f));
+  ['yours','muzlo','system'].forEach(g=>{
     if(!groups[g].length)return;
     const og=document.createElement('optgroup');
-    og.label = g==='yours' ? 'yours' : 'installed on this machine';
+    og.label = g==='yours' ? 'ваши' : g==='muzlo' ? 'шрифты MUZLO' : 'установленные';
     groups[g].forEach(f=>{const o=document.createElement('option');
       o.value=f.path;o.textContent=f.name;og.appendChild(o)});
     sel.appendChild(og);
   });
-  $('#fontnote').textContent=`${groups.yours.length} yours, ${groups.system.length} installed`;
+  $('#fontnote').textContent=`ваших: ${groups.yours.length}`+(groups.muzlo.length?`, MUZLO: ${groups.muzlo.length}`:'')+`, установленных: ${groups.system.length}`;
   fontPreview();
 }
 
 async function uploadFont(){
   const f=$('#fontfile').files[0];
-  if(!f){log('pick a .ttf or .otf first','r');return}
+  if(!f){log('сначала выберите .ttf или .otf','r');return}
   const data=await readFileAsDataURL(f);
   try{
-    const d=await api('/api/font_upload',{method:'POST',
+    const d=await api('api/font_upload',{method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({name:f.name,data})});
-    log(`✓ ${d.name} added`,'g');
+    log(`✓ шрифт ${d.name} добавлен`,'g');
     await fontInit();
     $('#fontsel').value=d.path;
     fontPreview();
@@ -1327,7 +1788,7 @@ function fontPreview(){
   // picking a font shows something immediately.
   const sq=new URLSearchParams({font:p.font,text:p.text||' ',size:p.size||0,
     color:p.color,outline:p.outline,ocolor:p.ocolor,t:Date.now()});
-  $('#fsample').innerHTML=`<img src="/api/fontsample?${sq}" style="max-width:100%;border-radius:6px">`;
+  $('#fsample').innerHTML=`<img src="api/fontsample?${sq}" style="max-width:100%;border-radius:6px">`;
   if(typeof LABELS!=='undefined'&&LABELS.length)labelsDraw();
   if(!p.off||p.w<4||p.h<4){
     g.innerHTML='<div class="hint">Это образец шрифта. Чтобы вписать надпись в картинку прошивки, выбери слот — смещение, ширину и высоту — кнопкой «Взять из индекса».</div>';
@@ -1337,38 +1798,983 @@ function fontPreview(){
   const q=new URLSearchParams({off:'0x'+p.off.toString(16),w:p.w,h:p.h,text:p.text,
     font:p.font,size:p.size,color:p.color,align:p.align,over:p.over?'1':'0',
     outline:p.outline,ocolor:p.ocolor,dy:p.dy,scale:scale,t:Date.now()});
-  g.innerHTML=`<div class="tile"><img src="/api/textpreview?${q}"><div class="n">preview</div></div>`;
+  g.innerHTML=`<div class="tile"><img src="api/textpreview?${q}"><div class="n">превью</div></div>`;
 }
 
 function pickSlotForText(){
   PICK_FOR_TEXT=true;
   tab('gfx');
-  log('click a picture in Graphics and its offset and size come back here','');
+  log('кликните картинку во вкладке «Графика» — её смещение и размер вернутся сюда','');
 }
 
 async function applyText(){
   const p=textParams();
-  if(!p.off){log('no slot chosen','r');return}
+  if(!p.off){log('слот не выбран','r');return}
   try{
-    await api('/api/text',{method:'POST',headers:{'Content-Type':'application/json'},
+    await api('api/text',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify(Object.assign({},p,{keep_alpha:$('#fkeep').checked}))});
     DIRTY.add(p.off);
-    log(`✓ "${p.text}" written into 0x${p.off.toString(16).toUpperCase()}`,'g');
+    log(`✓ «${p.text}» вписано в 0x${p.off.toString(16).toUpperCase()}`,'g');
     await refreshEdits(); fontPreview();
-  }catch(_){ log('could not write that','r') }
+  }catch(_){ log('вписать не удалось','r') }
 }
 
 /* ---- the native screen layout -------------------------------------------
+   The screens are drawn by the firmware itself: its interface runs in an
+   emulator (tools/lv_emu.py), LVGL renders every widget, and each comes back
+   as its own layer. Moving one changes the immediates that place it - found
+   by watching the running code build the screen - and the emulator redraws
+   the result, so what is shown after a drop is what the pedal will show. */
+
+const LX = {screens: [], sid: null, idx: 0, shot: null, orig: {}, pending: {},
+            sel: null, hover: null, S: 2, seq: 0, timer: null, dragging: false,
+            stash: null, els: {}, alpha: {}, pics: [], pic: null, photos: {}, eye: new Set()};
+const LX_SPECIAL = 8000;           /* LV_PCT and LV_SIZE_CONTENT live above this */
+const LX_KIND = {obj: 'панель', box: 'блок', label: 'текст', img: 'картинка', widget: 'виджет'};
+
+function lxHex(v){ return '0x' + (v >>> 0).toString(16).toUpperCase(); }
+function lxEsc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+async function lyInit(){
+  let d;
+  // coming back to the tab keeps unwritten edits where they were
+  if(LX.shot && Object.keys(LX.pending).length){ lxPaint(); return; }
+  $('#lxstate').textContent = 'запускаю интерфейс прошивки…';
+  try{ d = await api('api/emu_screens'); }
+  catch(_){ $('#lxstate').textContent = ''; log('сначала открой прошивку','r'); return }
+  $('#lxstate').textContent = '';
+  if(!d.ok){
+    // no emulator here - say why, and fall back to reading the code statically
+    $('#lxcard').hidden = true; $('#lystatic').hidden = false;
+    $('#lystaticwhy').textContent = 'Эмулятор интерфейса недоступен (' + d.why +
+      '), поэтому ниже — статический разбор кода: рамки без настоящей отрисовки.';
+    return lyStaticInit();
+  }
+  $('#lxcard').hidden = false; $('#lystatic').hidden = true;
+  if(window.innerWidth < 720 && LX.S > 1) LX.S = 1;
+  document.querySelectorAll('.lx-seg a').forEach(a => a.classList.toggle('on', +a.dataset.s === LX.S));
+  LX.screens = d.screens;
+  const sel = $('#lxscr'), keep = sel.value;
+  sel.innerHTML = '';
+  d.screens.slice().sort((a, b) => a.id - b.id).forEach(x => {
+    const o = document.createElement('option');
+    o.value = x.id;
+    o.textContent = lxHex(x.id).replace('0x', '0x' + (x.id < 16 ? '0' : '')) + (x.name ? ' — ' + x.name : '');
+    sel.appendChild(o);
+  });
+  sel.value = (keep !== '' && keep !== null && d.screens.some(x => String(x.id) === keep)) ? keep : '2';
+  LX.sid = null;
+  await lxPhotos();
+  lxLoad();
+}
+
+function lxBusy(msg){
+  $('#lxcanvas').classList.toggle('busy', !!msg);
+  if(msg !== undefined) $('#lxstate').textContent = msg || lxDirtyText();
+}
+
+function lxDirtyText(){
+  const n = Object.keys(LX.pending).length, t = n % 10, h = n % 100;
+  if(!n) return '';
+  return n + ' ' + (t === 1 && h !== 11 ? 'число изменено'
+                    : t >= 2 && t <= 4 && (h < 12 || h > 14) ? 'числа изменены' : 'чисел изменено');
+}
+
+async function lxLoad(){
+  const sid = +$('#lxscr').value;
+  if(LX.sid !== null && sid !== LX.sid && Object.keys(LX.pending).length &&
+     !confirm('На этом экране есть незаписанные правки. Бросить их?')){
+    $('#lxscr').value = LX.sid; return;
+  }
+  const changed = sid !== LX.sid;
+  LX.sid = sid;
+  LX.idx = (LX.screens.find(x => x.id === sid) || {index: 0}).index;
+  LX.pending = {}; LX.stash = null;
+  if(changed){ LX.sel = null; LX.pic = null; LX.pics = lxPicsLoad(); LX.eye = lxEyeLoad(); }
+  lxBusy('прошивка рисует экран…');
+  let d;
+  try{ d = await api('api/emu_screen?screen=' + sid); }
+  catch(_){ lxBusy(''); return }
+  LX.orig = {};
+  for(const k in d.consts) LX.orig[k] = d.consts[k].v;
+  LX.shot = d;
+  lxCropSync();
+  lxPaint();
+  lxBusy('');
+  lxButtons();
+}
+
+function lxScale(s){
+  LX.S = s;
+  document.querySelectorAll('.lx-seg a').forEach(a => a.classList.toggle('on', +a.dataset.s === s));
+  lxPaint();
+}
+
+/* LVGL paints a widget, then its children, then what it draws on top of them
+   (a scrollbar, a border set to go last). Hidden widgets are not painted. */
+function lxOrder(){
+  const s = LX.shot, kids = {}, roots = [], out = [];
+  if(!s) return out;
+  s.widgets.forEach(w => { if(w.parent === null) roots.push(w); else (kids[w.parent] = kids[w.parent] || []).push(w); });
+  const walk = w => { if(w.hidden || lxEyeHidden(w)) return; out.push([w, 'main']); (kids[w.i] || []).forEach(walk); out.push([w, 'post']); };
+  roots.forEach(walk);
+  return out;
+}
+
+function lxVal(at){
+  const k = String(at);
+  if(k in LX.pending) return LX.pending[k];
+  if(k in LX.orig) return LX.orig[k];
+  const c = LX.shot && LX.shot.consts[k];
+  return c ? c.v : 0;
+}
+
+/* How far each widget has moved since the frame on screen was drawn: its own
+   x/y constants against the values that frame used, plus its parents'. */
+function lxShifts(){
+  const s = LX.shot, own = {}, out = {};
+  if(!s) return out;
+  s.widgets.forEach(w => {
+    let dx = 0, dy = 0;
+    const gx = w.geo.x, gy = w.geo.y;
+    if(gx && gx.at !== null && s.consts[gx.at]) dx = lxVal(gx.at) - s.consts[gx.at].v;
+    if(gy && gy.at !== null && s.consts[gy.at]) dy = lxVal(gy.at) - s.consts[gy.at].v;
+    own[w.i] = [dx, dy];
+  });
+  s.widgets.forEach(w => {
+    const p = w.parent === null ? [0, 0] : out[w.parent];
+    out[w.i] = [p[0] + own[w.i][0], p[1] + own[w.i][1]];
+  });
+  return out;
+}
+
+function lxSizeDelta(w){
+  const s = LX.shot, gw = w.geo.w, gh = w.geo.h;
+  return [gw && gw.at !== null && s.consts[gw.at] ? lxVal(gw.at) - s.consts[gw.at].v : 0,
+          gh && gh.at !== null && s.consts[gh.at] ? lxVal(gh.at) - s.consts[gh.at].v : 0];
+}
+
+function lxPaint(){
+  const c = $('#lxcanvas'), S = LX.S, s = LX.shot;
+  c.innerHTML = '';
+  c.style.width = (320 * S) + 'px'; c.style.height = (240 * S) + 'px';
+  LX.els = {}; LX.alpha = {};
+  if(!s) return;
+  lxOrder().forEach(([w, part]) => {
+    const png = part === 'main' ? w.png : w.post_png;
+    const box = part === 'main' ? w.box : w.post_box;
+    if(!png) return;
+    const im = new Image();
+    im.src = png; im.alt = '';
+    im.style.left = (box[0] * S) + 'px'; im.style.top = (box[1] * S) + 'px';
+    im.style.width = ((box[2] - box[0] + 1) * S) + 'px';
+    im.style.height = ((box[3] - box[1] + 1) * S) + 'px';
+    (LX.els[w.i] = LX.els[w.i] || []).push({im, box, part});
+    c.appendChild(im);
+  });
+  if($('#lxphoto').checked && (LX.idx in LX.photos)){
+    const ph = new Image();
+    ph.src = 'api/screen_photo?screen=' + LX.idx + '&scale=' + Math.max(1, S) + '&t=' + (LX.photoStamp || 0);
+    ph.id = 'lxphotoimg';
+    ph.style.cssText = 'left:0;top:0;width:' + (320 * S) + 'px;height:' + (240 * S) + 'px;opacity:' +
+                       ($('#lxphotoop').value / 100);
+    c.appendChild(ph);
+  }
+  LX.pics.forEach((p, k) => {
+    p.el = null;
+    if(p.baked) return;                // the firmware draws it now, not the editor
+    const im = new Image();
+    im.src = p.data; im.className = 'lx-pic'; im.dataset.k = k;
+    c.appendChild(im);
+    p.el = im;
+  });
+  const over = document.createElement('canvas');
+  over.className = 'lx-over';
+  const dpr = window.devicePixelRatio || 1;
+  over.width = 320 * S * dpr; over.height = 240 * S * dpr;
+  over.style.width = (320 * S) + 'px'; over.style.height = (240 * S) + 'px';
+  over.onpointerdown = lxDown;
+  over.onpointermove = lxHover;
+  over.onpointerleave = () => { if(LX.hover !== null){ LX.hover = null; lxPlace(); } };
+  c.appendChild(over);
+  LX.over = over;
+  lxPlace(); lxInspector(); lxTree(); lxPicList();
+  const t = s.timing || {};
+  $('#lxinfo').textContent = s.widgets.length + ' виджетов · ' +
+    s.widgets.filter(w => w.png || w.post_png).length + ' слоёв · ' +
+    Object.keys(s.consts).length + ' чисел · ' + (t.total ? t.total.toFixed(2) + ' с' : 'из кэша') +
+    (s.errors && s.errors.length ? ' · ⚠ ' + s.errors[0] : '');
+}
+
+/* One redraw per animation frame, however fast the pointer fires. A drag at
+   1000 Hz otherwise runs the whole scene a dozen times between two frames,
+   which is most of the lag. */
+let lxRafId = 0, lxRafFn = null;
+function lxRAF(fn){
+  lxRafFn = fn;
+  if(lxRafId) return;
+  lxRafId = requestAnimationFrame(() => { lxRafId = 0; const f = lxRafFn; lxRafFn = null; if(f) f(); });
+}
+
+/* Put every layer where it belongs. The pictures carry a base left/top and a
+   drag offset in `dxy`, applied as a transform so a move never resizes the
+   bitmap (setting width/height on an <img> re-samples it every frame). */
+function lxLayout(){
+  const s = LX.shot, S = LX.S;
+  if(!s) return;
+  const sh = lxShifts();
+  s.widgets.forEach(w => {
+    const d = sh[w.i], z = lxSizeDelta(w);
+    const ow = w.x2 - w.x1 + 1, oh = w.y2 - w.y1 + 1;
+    // A resize scales the layer from the widget's top-left, live, the way a move
+    // translates it — the firmware re-render then replaces it. Only for plain
+    // panels/boxes, whose background fills the box: LVGL draws an image or text
+    // at its own size and only clips it to a smaller box, so scaling those would
+    // fake a stretch the device never does — they keep the outline preview.
+    const scalable = !w.img && !w.text && (z[0] || z[1]);
+    const sx = scalable && ow > 0 ? (ow + z[0]) / ow : 1, sy = scalable && oh > 0 ? (oh + z[1]) / oh : 1;
+    const tx = d[0] * S, ty = d[1] * S;
+    (LX.els[w.i] || []).forEach(e => {
+      if(sx === 1 && sy === 1){
+        e.im.style.transformOrigin = '';
+        e.im.style.transform = (d[0] || d[1]) ? 'translate(' + tx + 'px,' + ty + 'px)' : '';
+      } else {
+        e.im.style.transformOrigin = ((w.x1 - e.box[0]) * S) + 'px ' + ((w.y1 - e.box[1]) * S) + 'px';
+        e.im.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + sx + ',' + sy + ')';
+      }
+    });
+  });
+  LX.pics.forEach(p => {
+    if(!p.el) return;
+    p.el.style.left = (p.x * S) + 'px'; p.el.style.top = (p.y * S) + 'px';
+    p.el.style.width = (p.w * S) + 'px'; p.el.style.height = (p.h * S) + 'px';
+    p.el.style.transform = '';
+    p.dxy = null;
+  });
+}
+
+/* Move one dragged picture without a layout pass: a translate for a move, a
+   width/height only for a resize (which has to change size). */
+function lxPicLive(p){
+  if(!p.el) return;
+  if(p.dxy){ p.el.style.transform = 'translate(' + p.dxy[0] * LX.S + 'px,' + p.dxy[1] * LX.S + 'px)'; }
+  else { p.el.style.transform = ''; p.el.style.width = (p.w * LX.S) + 'px'; p.el.style.height = (p.h * LX.S) + 'px'; }
+  lxOverlay();
+}
+
+/* Move the layers without rebuilding them, and redraw the frames. */
+function lxPlace(){
+  if(!LX.shot || !LX.over) return;
+  lxLayout();
+  lxOverlay();
+}
+
+function lxOverlay(){
+  const s = LX.shot, S = LX.S, over = LX.over;
+  if(!s || !over) return;
+  const sh = lxShifts();
+  const dpr = window.devicePixelRatio || 1, g = over.getContext('2d');
+  g.setTransform(dpr * S, 0, 0, dpr * S, 0, 0);
+  g.clearRect(0, 0, 320, 240);
+  g.lineWidth = 1 / S;
+  if($('#lxgrid').checked){
+    g.strokeStyle = 'rgba(160,175,190,.22)';
+    g.beginPath();
+    for(let x = 0; x <= 320; x += 16){ g.moveTo(x, 0); g.lineTo(x, 240); }
+    for(let y = 0; y <= 240; y += 16){ g.moveTo(0, y); g.lineTo(320, y); }
+    g.stroke();
+  }
+  const box = (w, sd) => { const d = sh[w.i], z = sd || [0, 0];
+    return [w.x1 + d[0], w.y1 + d[1], w.x2 - w.x1 + 1 + z[0], w.y2 - w.y1 + 1 + z[1]]; };
+  if($('#lxframes').checked){
+    s.widgets.forEach(w => {
+      if(w.hidden || w.parent === null || lxEyeHidden(w)) return;
+      const b = box(w);
+      g.strokeStyle = lxMovable(w) ? 'rgba(91,214,160,.55)' : 'rgba(200,210,220,.28)';
+      g.strokeRect(b[0] + .5 / S, b[1] + .5 / S, b[2] - 1 / S, b[3] - 1 / S);
+    });
+  }
+  const acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#4FC4DE';
+  const hv = LX.hover !== null ? s.widgets[LX.hover] : null;
+  if(hv && LX.hover !== LX.sel && !lxEyeHidden(hv)){
+    const b = box(hv);
+    g.setLineDash([3 / S, 2 / S]); g.strokeStyle = 'rgba(255,255,255,.75)';
+    g.strokeRect(b[0] + .5 / S, b[1] + .5 / S, b[2] - 1 / S, b[3] - 1 / S);
+    g.setLineDash([]);
+  }
+  const sw = LX.sel !== null ? s.widgets[LX.sel] : null;
+  if(sw){
+    const b = box(sw, lxSizeDelta(sw));
+    g.lineWidth = 2 / S; g.strokeStyle = acc;
+    g.strokeRect(b[0], b[1], b[2], b[3]);
+    if(lxResizable(sw)){
+      g.fillStyle = acc;
+      g.fillRect(b[0] + b[2] - 6 / S * 2, b[1] + b[3] - 6 / S * 2, 6 / S * 2.4, 6 / S * 2.4);
+    }
+  }
+  if(LX.pic !== null && LX.pics[LX.pic]){
+    const p = LX.pics[LX.pic], ox = p.dxy ? p.dxy[0] : 0, oy = p.dxy ? p.dxy[1] : 0;
+    const px = p.x + ox, py = p.y + oy;
+    g.lineWidth = 2 / S; g.strokeStyle = '#E8B84B'; g.setLineDash([4 / S, 3 / S]);
+    g.strokeRect(px, py, p.w, p.h); g.setLineDash([]);
+    g.fillStyle = '#E8B84B';
+    g.fillRect(px + p.w - 5 / S * 2, py + p.h - 5 / S * 2, 5 / S * 2.4, 5 / S * 2.4);
+  }
+}
+
+function lxEditable(w, p){
+  const g = w && w.geo[p];
+  return g && g.at !== null && g.v < LX_SPECIAL && g.v > -LX_SPECIAL ? g : null;
+}
+function lxMovable(w){ return !!(lxEditable(w, 'x') || lxEditable(w, 'y')); }
+function lxResizable(w){ return !!(lxEditable(w, 'w') || lxEditable(w, 'h')); }
+
+function lxPoint(e){
+  const r = LX.over.getBoundingClientRect(), k = r.width / 320;
+  return [(e.clientX - r.left) / k, (e.clientY - r.top) / k, k];
+}
+
+/* What was clicked: the topmost widget whose own pixels are opaque there, or
+   failing that the smallest box around the point. */
+function lxAlphaAt(w, x, y){
+  let a = LX.alpha[w.i];
+  if(a === undefined){
+    const e = (LX.els[w.i] || []).find(e => e.part === 'main');
+    if(!e || !e.im.complete || !e.im.naturalWidth) return 0;
+    const cv = document.createElement('canvas');
+    cv.width = e.im.naturalWidth; cv.height = e.im.naturalHeight;
+    const g = cv.getContext('2d'); g.drawImage(e.im, 0, 0);
+    a = LX.alpha[w.i] = {d: g.getImageData(0, 0, cv.width, cv.height).data, w: cv.width, h: cv.height,
+                         x0: e.box[0], y0: e.box[1]};
+  }
+  const px = Math.floor(x - a.x0), py = Math.floor(y - a.y0);
+  if(px < 0 || py < 0 || px >= a.w || py >= a.h) return 0;
+  return a.d[(py * a.w + px) * 4 + 3];
+}
+
+function lxPick(x, y){
+  const s = LX.shot, sh = lxShifts(), order = lxOrder();
+  for(let k = order.length - 1; k >= 0; k--){
+    const [w, part] = order[k];
+    if(part !== 'main' || w.parent === null || lxEyeHidden(w)) continue;
+    const d = sh[w.i];
+    if(x < w.x1 + d[0] || x >= w.x2 + d[0] + 1 || y < w.y1 + d[1] || y >= w.y2 + d[1] + 1) continue;
+    // words and pictures are picked by their box: the gaps between letters
+    // belong to the label, not to the panel showing through them
+    if(w.kind === 'label' || w.kind === 'img') return w;
+    if(lxAlphaAt(w, x - d[0], y - d[1]) > 24) return w;
+  }
+  let best = null, area = 1e9;
+  s.widgets.forEach(w => {
+    if(w.hidden || w.parent === null || lxEyeHidden(w)) return;
+    const d = sh[w.i];
+    if(x < w.x1 + d[0] || x >= w.x2 + d[0] + 1 || y < w.y1 + d[1] || y >= w.y2 + d[1] + 1) return;
+    const a = (w.x2 - w.x1 + 1) * (w.y2 - w.y1 + 1);
+    if(a < area){ area = a; best = w; }
+  });
+  return best;
+}
+
+function lxPicAt(x, y){
+  for(let k = LX.pics.length - 1; k >= 0; k--){
+    const p = LX.pics[k];
+    if(p.baked) continue;              // in the firmware now, managed from the list
+    if(x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h) return k;
+  }
+  return null;
+}
+
+function lxOnGrip(x, y, b){ return x >= b[0] + b[2] - 7 && x <= b[0] + b[2] + 3 && y >= b[1] + b[3] - 7 && y <= b[1] + b[3] + 3; }
+
+function lxHover(e){
+  if(LX.dragging || !LX.shot) return;
+  const [x, y] = lxPoint(e);
+  const sw = LX.sel !== null ? LX.shot.widgets[LX.sel] : null;
+  let cur = 'default';
+  if(LX.pic !== null && LX.pics[LX.pic]){
+    const p = LX.pics[LX.pic];
+    if(lxOnGrip(x, y, [p.x, p.y, p.w, p.h])) cur = 'nwse-resize';
+  }
+  if(cur === 'default' && sw && lxResizable(sw)){
+    const d = lxShifts()[sw.i], z = lxSizeDelta(sw);
+    if(lxOnGrip(x, y, [sw.x1 + d[0], sw.y1 + d[1], sw.x2 - sw.x1 + 1 + z[0], sw.y2 - sw.y1 + 1 + z[1]])) cur = 'nwse-resize';
+  }
+  const pk = lxPicAt(x, y);
+  const w = pk === null ? lxPick(x, y) : null;
+  if(cur === 'default') cur = pk !== null ? 'move' : (w && lxMovable(w) ? 'move' : 'pointer');
+  LX.over.style.cursor = cur;
+  const h = w ? w.i : null;
+  if(h !== LX.hover){ LX.hover = h; lxPlace(); }
+}
+
+function lxDown(e){
+  if(!LX.shot || e.button !== 0) return;
+  $('#lxcanvas').focus({preventScroll: true});
+  const [x, y] = lxPoint(e);
+  // a picture of one's own first - it lies on top of everything
+  if(LX.pic !== null && LX.pics[LX.pic]){
+    const p = LX.pics[LX.pic];
+    if(lxOnGrip(x, y, [p.x, p.y, p.w, p.h])) return lxDragPic(e, LX.pic, true);
+  }
+  const pk = lxPicAt(x, y);
+  if(pk !== null){ LX.pic = pk; LX.sel = null; lxPicList(); lxInspector(); lxTree(); return lxDragPic(e, pk, false); }
+  LX.pic = null; lxPicList();
+  const sw = LX.sel !== null ? LX.shot.widgets[LX.sel] : null;
+  if(sw && lxResizable(sw)){
+    const d = lxShifts()[sw.i], z = lxSizeDelta(sw);
+    if(lxOnGrip(x, y, [sw.x1 + d[0], sw.y1 + d[1], sw.x2 - sw.x1 + 1 + z[0], sw.y2 - sw.y1 + 1 + z[1]]))
+      return lxDrag(e, sw, 'size');
+  }
+  const w = lxPick(x, y);
+  lxSelect(w ? w.i : null);
+  if(w) lxDrag(e, w, 'move');
+}
+
+function lxSelect(i, scroll){
+  LX.sel = i; LX.pic = null;
+  lxPlace(); lxInspector(); lxTree(scroll); lxPicList();
+}
+
+/* One constant, set. Values that are back where the firmware has them are
+   not edits any more. */
+function lxSet(at, v){
+  const k = String(at);
+  if(LX.orig[k] === v) delete LX.pending[k]; else LX.pending[k] = v;
+}
+
+/* What the instruction can hold, so a drag stops at the edge rather than
+   asking for a value the preview would only refuse. */
+function lxClamp(at, v){
+  const c = LX.shot.consts[at];
+  if(!c) return v;
+  if(c.enc === 'movs') return Math.max(0, Math.min(255, v));
+  if(c.enc === 'movw') return Math.max(0, Math.min(32767, v));
+  if(c.enc === 'mvn') return Math.min(-1, v);
+  return v;
+}
+
+function lxDrag(e, w, mode){
+  e.preventDefault();
+  const g = w.geo, x0 = e.clientX, y0 = e.clientY, k = lxPoint(e)[2];
+  const ex = lxEditable(w, mode === 'move' ? 'x' : 'w'), ey = lxEditable(w, mode === 'move' ? 'y' : 'h');
+  if(!ex && !ey){
+    if(mode === 'move') $('#lxstate').textContent = 'этот виджет не двигается: его место считает код, числа в инструкции нет';
+    return;
+  }
+  const bx = ex ? lxVal(ex.at) : 0, by = ey ? lxVal(ey.at) : 0;
+  let moved = false;
+  LX.dragging = true;
+  LX.over.setPointerCapture(e.pointerId);
+  const apply = (dx, dy) => {
+    const lo = mode === 'size' ? 1 : -32767;
+    if(ex && ey && ex.at === ey.at){
+      // x and y come from the same instruction: they can only move together
+      const d = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+      lxSet(ex.at, lxClamp(ex.at, Math.max(lo, bx + d)));
+    } else {
+      if(ex) lxSet(ex.at, lxClamp(ex.at, Math.max(lo, bx + dx)));
+      if(ey) lxSet(ey.at, lxClamp(ey.at, Math.max(lo, by + dy)));
+    }
+    lxPlace(); lxInspector();
+    let note = '';
+    if(mode === 'size' && w.img)
+      note = ' · картинка не растягивается — меняется только рамка (обрезка). Чтобы увеличить, замени своей картинкой';
+    else if(mode === 'size') note = (!ex ? ' · ширину код считает' : '') + (!ey ? ' · высоту код считает' : '');
+    else note = (!ex ? ' · по горизонтали не двигается' : '') + (!ey ? ' · по вертикали не двигается' : '');
+    const c = ex ? LX.shot.consts[ex.at] : null, shared = c ? c.uses.filter(u => u[0] !== w.i).length : 0;
+    if(shared) note += ' · это же число двигает ещё ' + shared;
+    $('#lxstate').textContent = lxDirtyText() + note;
+  };
+  const move = ev => {
+    const dx = Math.round((ev.clientX - x0) / k), dy = Math.round((ev.clientY - y0) / k);
+    if(!dx && !dy && !moved) return;
+    moved = true;
+    lxRAF(() => apply(dx, dy));
+  };
+  const up = () => {
+    LX.over.removeEventListener('pointermove', move);
+    LX.over.removeEventListener('pointerup', up);
+    LX.over.removeEventListener('pointercancel', up);
+    LX.dragging = false;
+    if(LX.stash){ const d = LX.stash; LX.stash = null; lxShow(d); }
+    if(moved){ lxChanged(); }
+  };
+  LX.over.addEventListener('pointermove', move);
+  LX.over.addEventListener('pointerup', up);
+  LX.over.addEventListener('pointercancel', up);
+}
+
+function lxButtons(){
+  const n = Object.keys(LX.pending).length;
+  $('#lxapply').disabled = !n; $('#lxreset').disabled = !n;
+}
+
+function lxChanged(){
+  lxButtons();
+  $('#lxstate').textContent = lxDirtyText();
+  lxTree();
+  clearTimeout(LX.timer);
+  LX.timer = setTimeout(lxPreview, 280);
+}
+
+/* The exact picture: the firmware run again with the pending numbers. */
+async function lxPreview(){
+  const my = ++LX.seq;
+  const edits = Object.keys(LX.pending).map(k => ({at: +k, value: LX.pending[k]}));
+  lxBusy('прошивка перерисовывает экран…');
+  let d;
+  try{
+    d = edits.length
+      ? await api('api/emu_preview', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                      body: JSON.stringify({screen: LX.sid, edits})})
+      : await api('api/emu_screen?screen=' + LX.sid);
+  }catch(_){ if(my === LX.seq) lxBusy(''); return }
+  if(my !== LX.seq) return;                  // a newer edit is on its way
+  (d.rejected || []).forEach(r => {
+    delete LX.pending[String(r.at)];
+    log('✗ ' + lxHex(r.at) + ' = ' + r.value + ': ' + r.why, 'r');
+  });
+  if(LX.dragging){ LX.stash = d; return; }  // do not pull the layers from under the pointer
+  lxShow(d);
+}
+
+function lxShow(d){
+  // keep the selection on the same widget, by what made it
+  const keyOf = i => (i !== null && LX.shot && LX.shot.widgets[i]) ? LX.shot.widgets[i].key : null;
+  const sk = keyOf(LX.sel);
+  LX.shot = d;
+  LX.sel = sk === null ? null : (d.widgets.find(w => w.key === sk) || {i: null}).i;
+  LX.hover = null;
+  lxPaint();
+  lxBusy('');
+  lxButtons();
+}
+
+function lxKey(e){
+  if(!LX.shot) return;
+  if(e.key === 'Escape'){ lxSelect(null); return; }
+  const w = LX.sel !== null ? LX.shot.widgets[LX.sel] : null;
+  if(e.key === 'Backspace' && w && w.parent !== null){ e.preventDefault(); lxSelect(w.parent, true); return; }
+  const step = e.shiftKey ? 10 : 1;
+  const dir = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[e.key];
+  if(!dir) return;
+  e.preventDefault();
+  if(LX.pic !== null && LX.pics[LX.pic]){
+    const p = LX.pics[LX.pic]; p.x += dir[0]; p.y += dir[1]; lxPicsSave(); lxPlace(); return;
+  }
+  if(!w) return;
+  const ex = lxEditable(w, 'x'), ey = lxEditable(w, 'y');
+  if(dir[0] && ex) lxSet(ex.at, lxClamp(ex.at, lxVal(ex.at) + dir[0]));
+  if(dir[1] && ey && !(ex && ex.at === ey.at && dir[0])) lxSet(ey.at, lxClamp(ey.at, lxVal(ey.at) + dir[1]));
+  if((dir[0] && !ex) || (dir[1] && !ey)) $('#lxstate').textContent = 'в эту сторону виджет не двигается';
+  lxPlace(); lxInspector(); lxChanged();
+}
+
+function lxNum(at, v){
+  v = parseInt(v, 10);
+  if(isNaN(v)) return;
+  lxSet(at, lxClamp(at, v));
+  lxPlace(); lxInspector(); lxChanged();
+}
+
+function lxWhy(w, p){
+  const g = w.geo[p];
+  if(!g) return 'не задаётся: берётся по умолчанию или из разметки родителя';
+  if(g.v >= LX_SPECIAL || g.v <= -LX_SPECIAL) return 'особое значение LVGL (по содержимому или в процентах)';
+  return 'значение считает код (цикл или вычисление), а не одна инструкция';
+}
+
+function lxInspector(){
+  const box = $('#lxinsp'), s = LX.shot;
+  if(LX.pic !== null && LX.pics[LX.pic]){
+    const p = LX.pics[LX.pic];
+    box.innerHTML = '<div class="lx-t">Своя картинка · ' + lxEsc(p.name) + '</div>' +
+      '<div class="row">' +
+      ['x', 'y', 'w', 'h'].map(f => '<label>' + {x: 'X', y: 'Y', w: 'Ш', h: 'В'}[f] +
+        ' <input type="number" value="' + p[f] + '" onchange="lxPicNum(\'' + f + '\',this.value)"></label>').join('') +
+      '</div><div class="lx-note">Слой редактора: в прошивку не пишется.</div>';
+    return;
+  }
+  const w = s && LX.sel !== null ? s.widgets[LX.sel] : null;
+  if(!w){ box.innerHTML = '<span class="meta">выбери виджет на экране или в списке</span>'; return; }
+  const kind = LX_KIND[w.kind] || w.kind;
+  const what = w.text ? '«' + lxEsc(w.text) + '»' : (w.slot !== null ? 'картинка №' + w.slot : '');
+  const d = lxShifts()[w.i], z = lxSizeDelta(w);
+  let html = '<div class="lx-t">' + kind + (what ? ' · ' + what : '') + '</div><div class="row">';
+  const fields = [['x', 'X'], ['y', 'Y'], ['w', 'Ш'], ['h', 'В']];
+  fields.forEach(([p, lab]) => {
+    const g = lxEditable(w, p), c = g ? s.consts[g.at] : null;
+    const v = g ? lxVal(g.at) : (w.geo[p] ? w.geo[p].v : '');
+    const bad = c && c.enc === 'movs' && (v < 0 || v > 255);
+    html += '<label title="' + (g ? lxHex(g.at) + ' · ' + (c ? c.enc : '') : lxEsc(lxWhy(w, p))) + '">' + lab +
+      ' <input type="number" value="' + v + '"' + (g ? '' : ' disabled') + (bad ? ' class="bad"' : '') +
+      (g ? ' onchange="lxNum(' + g.at + ',this.value)"' : '') + '></label>';
+  });
+  html += '</div><div class="lx-note">на экране ' + (w.x1 + d[0]) + ', ' + (w.y1 + d[1]) + ' · ' +
+    (w.x2 - w.x1 + 1 + z[0]) + '×' + (w.y2 - w.y1 + 1 + z[1]) +
+    (w.parent !== null ? ' · <a onclick="lxSelect(' + w.parent + ',true)">родитель</a>' : '') +
+    (w.site ? ' · создан в <code>' + w.site + '</code>' : '') + '</div>';
+  // constants that place other widgets too
+  const notes = [];
+  const seen = {};
+  fields.forEach(([p]) => {
+    const g = lxEditable(w, p);
+    if(!g || seen[g.at]) return;
+    seen[g.at] = 1;
+    const c = s.consts[g.at];
+    const others = c ? c.uses.filter(u => u[0] !== w.i) : [];
+    const same = c ? c.uses.filter(u => u[0] === w.i).map(u => u[1]) : [p];
+    let t = '<code>' + lxHex(g.at) + '</code> ' + (c ? c.enc : '') + ' → ' + same.join(' и ');
+    if(others.length)
+      t += '; то же число ставит ещё ' + others.length + ': ' + others.slice(0, 6).map(u =>
+        '<a onclick="lxSelect(' + u[0] + ',true)">№' + u[0] + ' ' + u[1] + '</a>').join(', ') +
+        (others.length > 6 ? '…' : '');
+    notes.push(t);
+  });
+  fields.forEach(([p, lab]) => { if(!lxEditable(w, p)) notes.push(lab + ': ' + lxWhy(w, p)); });
+  if(notes.length) html += '<div class="lx-note">' + notes.join('<br>') + '</div>';
+  box.innerHTML = html;
+}
+
+function lxTree(scroll){
+  const s = LX.shot, box = $('#lxtree');
+  if(!s){ box.innerHTML = ''; return; }
+  const only = $('#lxonlyedit').checked;
+  const dirty = {};
+  Object.keys(LX.pending).forEach(k => { const c = s.consts[k]; if(c) c.uses.forEach(u => dirty[u[0]] = 1); });
+  box.innerHTML = s.widgets.map(w => {
+    if(w.parent === null && w.layer !== 'screen') return '';
+    if(only && !lxMovable(w) && !lxResizable(w)) return '';
+    const off = lxEyeHidden(w);
+    const what = w.text ? '«' + lxEsc(w.text.replace(/\n/g, ' ')) + '»' : (w.slot !== null ? '№' + w.slot : '');
+    return '<div class="lx-row' + (w.i === LX.sel ? ' on' : '') + (w.hidden || off ? ' off' : '') +
+      '" data-i="' + w.i + '" style="padding-left:' + (4 + w.depth * 12) + 'px"' +
+      (off ? '' : ' onclick="lxSelect(' + w.i + ')" onmouseenter="LX.hover=' + w.i +
+        ';lxPlace()" onmouseleave="LX.hover=null;lxPlace()"') + '>' +
+      '<span class="lx-eye' + (off ? ' off' : '') + '" title="' + (off ? 'показать и вернуть перетаскивание' :
+        'скрыть — уберёт с экрана и запретит перетаскивание') + '" onclick="lxEye(' + w.i +
+        ',event)">' + (off ? '🚫' : '👁') + '</span>' +
+      '<span class="k">' + (LX_KIND[w.kind] || w.kind) + '</span><span class="t">' + what + '</span>' +
+      (dirty[w.i] ? '<span class="mv">●</span>' : (lxMovable(w) ? '<span class="mv" title="двигается">✥</span>' : '')) +
+      '<span class="m">' + (w.x2 - w.x1 + 1) + '×' + (w.y2 - w.y1 + 1) +
+      (w.hidden ? ' скрыт' : (off ? ' спрятан' : '')) + '</span></div>';
+  }).join('');
+  if(scroll && LX.sel !== null){
+    const r = box.querySelector('.lx-row.on');
+    if(r) r.scrollIntoView({block: 'nearest'});
+  }
+}
+
+async function lxApply(){
+  const edits = Object.keys(LX.pending).map(k => ({at: +k, value: LX.pending[k]}));
+  if(!edits.length){ log('нечего писать', 'r'); return }
+  if(!confirm('Записать ' + edits.length + ' чисел в прошивку?')) return;
+  const d = await api('api/layout_set', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                         body: JSON.stringify({edits})});
+  log('✓ записано ' + d.written +
+      (d.failed.length ? ', ' + d.failed.length + ' не влезли: ' + d.failed[0].why : ''),
+      d.failed.length ? 'r' : 'g');
+  LX.pending = {};
+  await refreshEdits();
+  LX.sid = null; lxLoad();
+}
+
+function lxReset(){
+  if(!Object.keys(LX.pending).length) return;
+  LX.pending = {};
+  lxButtons(); lxChanged();
+}
+
+/* ---- the photograph, for comparing ---- */
+
+async function lxPhotos(){
+  try{ const d = await api('api/screen_photos'); LX.photos = d.photos || {}; }
+  catch(_){ LX.photos = {}; }
+}
+
+function lxCropSync(){
+  const has = LX.idx in LX.photos;
+  $('#lxphotolbl').hidden = !has; $('#lxcroprow').hidden = !has;
+  if(!has) return;
+  const c = LX.photos[LX.idx];
+  $('#lxcl').value = Math.round(c[0] * 100); $('#lxct').value = Math.round(c[1] * 100);
+  $('#lxcr').value = Math.round(c[2] * 100); $('#lxcb').value = Math.round(c[3] * 100);
+}
+
+function lxPhotoOp(){ const p = $('#lxphotoimg'); if(p) p.style.opacity = $('#lxphotoop').value / 100; }
+
+async function lxPhotoUpload(){
+  const f = $('#lxphotofile').files[0];
+  if(!f) return;
+  const data = await readFileAsDataURL(f);
+  await api('api/screen_photo', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                 body: JSON.stringify({screen: LX.idx, data})});
+  $('#lxphotofile').value = '';
+  await lxPhotos(); lxCropSync();
+  $('#lxphoto').checked = true; LX.photoStamp = Date.now(); lxPaint();
+  log('фото экрана загружено — подгони обрезку по краям дисплея', 'g');
+}
+
+async function lxCrop(){
+  const crop = {l: $('#lxcl').value / 100, t: $('#lxct').value / 100, r: $('#lxcr').value / 100, b: $('#lxcb').value / 100};
+  await api('api/screen_photo', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                 body: JSON.stringify({screen: LX.idx, crop})});
+  LX.photos[LX.idx] = [crop.l, crop.t, crop.r, crop.b];
+  LX.photoStamp = Date.now();
+  const p = $('#lxphotoimg');
+  if(p) p.src = 'api/screen_photo?screen=' + LX.idx + '&scale=' + Math.max(1, LX.S) + '&t=' + LX.photoStamp;
+}
+
+async function lxPhotoDrop(){
+  if(!(LX.idx in LX.photos) || !confirm('Убрать фото этого экрана?')) return;
+  await api('api/screen_photo', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                 body: JSON.stringify({screen: LX.idx, remove: true})});
+  await lxPhotos(); lxCropSync(); $('#lxphoto').checked = false; lxPaint();
+}
+
+/* ---- pictures of one's own, on top of the screen ---- */
+
+function lxPicsKey(){ return 'lxPics:' + LX.sid; }
+function lxPicsLoad(){
+  try{ return JSON.parse(localStorage.getItem(lxPicsKey()) || '[]'); }catch(_){ return []; }
+}
+function lxPicsSave(){
+  try{ localStorage.setItem(lxPicsKey(), JSON.stringify(LX.pics.map(p => ({name: p.name, data: p.data, x: p.x, y: p.y, w: p.w, h: p.h, baked: p.baked || undefined}))));
+  }catch(_){ log('картинка не сохранилась в браузере (мало места) — до перезагрузки она останется', 'r'); }
+}
+
+/* Eye toggle: widgets the user has hidden in the editor so they stop getting
+   in the way. It is an editor-only flag (nothing is written to the firmware),
+   kept per screen and keyed by the widget's stable key so it survives a
+   redraw. A hidden widget is not painted, not picked and not draggable. */
+function lxEyeKey(){ return 'lxEye:' + LX.sid; }
+function lxEyeLoad(){
+  try{ return new Set(JSON.parse(localStorage.getItem(lxEyeKey()) || '[]')); }catch(_){ return new Set(); }
+}
+function lxEyeSave(){
+  try{ localStorage.setItem(lxEyeKey(), JSON.stringify([...LX.eye])); }catch(_){}
+}
+function lxEyeHidden(w){ return w && LX.eye.has(w.key); }
+/* Toggle one widget from the tree. Hiding the selected widget drops the
+   selection, since a hidden widget cannot be edited. */
+function lxEye(i, ev){
+  if(ev){ ev.stopPropagation(); }
+  const w = LX.shot && LX.shot.widgets[i];
+  if(!w) return;
+  if(LX.eye.has(w.key)) LX.eye.delete(w.key);
+  else{ LX.eye.add(w.key); if(LX.sel === i) LX.sel = null; if(LX.hover === i) LX.hover = null; }
+  lxEyeSave(); lxPaint();
+}
+
+/* The display is RGB565, so a picture is shown in the colours it would get. */
+function lxTo565(img, w, h){
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, 0, 0, w, h);
+  const id = g.getImageData(0, 0, w, h), d = id.data;
+  for(let i = 0; i < d.length; i += 4){
+    d[i] = Math.round((d[i] >> 3) * 255 / 31);
+    d[i + 1] = Math.round((d[i + 1] >> 2) * 255 / 63);
+    d[i + 2] = Math.round((d[i + 2] >> 3) * 255 / 31);
+  }
+  g.putImageData(id, 0, 0);
+  return cv.toDataURL('image/png');
+}
+
+async function lxAddPic(inp){
+  const f = inp.files[0];
+  inp.value = '';
+  if(!f || !LX.shot) return;
+  const url = await readFileAsDataURL(f);
+  const img = new Image();
+  img.onload = () => {
+    let w = img.naturalWidth, h = img.naturalHeight;
+    const k = Math.min(1, 300 / w, 220 / h);
+    w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+    LX.pics.push({name: f.name, data: lxTo565(img, w, h), x: Math.round((320 - w) / 2), y: Math.round((240 - h) / 2), w, h});
+    LX.pic = LX.pics.length - 1; LX.sel = null;
+    lxPicsSave(); lxPaint();
+  };
+  img.src = url;
+}
+
+function lxPicList(){
+  $('#lxpics').innerHTML = LX.pics.map((p, k) =>
+    '<div class="lx-pic-row' + (k === LX.pic ? ' on' : '') + '" onclick="LX.pic=' + k + ';LX.sel=null;lxPlace();lxInspector();lxPicList();lxTree()">' +
+    '<img src="' + p.data + '" alt=""><span class="nm">' + lxEsc(p.name) + '</span>' +
+    (p.baked ? '<span class="pre-src" title="вписана в прошивку">вшита</span>'
+             : '<span class="meta">' + p.w + '×' + p.h + '</span>') +
+    (p.baked ? ''
+             : '<button onclick="event.stopPropagation();lxEmbedSlot(' + k + ')" title="вписать вместо картинки, которая уже есть на экране под ней">заменить</button>' +
+               '<button onclick="event.stopPropagation();lxPicUp(' + k + ')" title="выше">↑</button>') +
+    '<button class="danger" onclick="event.stopPropagation();lxPicDel(' + k + ')" title="' +
+      (p.baked ? 'убрать из списка (в прошивке останется до следующего «Вшить все»)' : 'удалить') + '">✕</button></div>').join('');
+  const n = LX.pics.length;
+  const b = $('#lxbakeall');
+  if(b){ b.disabled = !n; b.textContent = n > 1 ? 'Вшить все (' + n + ')' : 'Вшить в прошивку'; }
+}
+
+function lxPicDel(k){ LX.pics.splice(k, 1); LX.pic = null; lxPicsSave(); lxPaint(); }
+function lxPicUp(k){
+  if(k >= LX.pics.length - 1) return;
+  const p = LX.pics.splice(k, 1)[0]; LX.pics.splice(k + 1, 0, p); LX.pic = k + 1; lxPicsSave(); lxPaint();
+}
+function lxPicNum(f, v){
+  const p = LX.pics[LX.pic]; v = parseInt(v, 10);
+  if(!p || isNaN(v)) return;
+  p[f] = (f === 'w' || f === 'h') ? Math.max(1, v) : v;
+  lxPicsSave(); lxPlace();
+}
+
+function lxDragPic(e, k, resize){
+  e.preventDefault();
+  const p = LX.pics[k], x0 = e.clientX, y0 = e.clientY, kk = lxPoint(e)[2];
+  const b = {x: p.x, y: p.y, w: p.w, h: p.h}, ratio = p.w / p.h;
+  let last = [0, 0], shift = false;
+  LX.dragging = true;
+  LX.over.setPointerCapture(e.pointerId);
+  lxInspector();
+  const apply = () => {
+    const [dx, dy] = last;
+    if(resize){
+      // p.x/p.y stay put; width/height must change, so no transform trick here
+      p.dxy = null;
+      p.w = Math.max(2, b.w + dx);
+      p.h = shift ? Math.max(2, b.h + dy) : Math.max(2, Math.round(p.w / ratio));
+    } else {
+      // the element keeps its committed left/top (p.x/p.y unchanged) and moves
+      // by a transform; the bitmap is never re-sampled mid-drag
+      p.dxy = [dx, dy];
+    }
+    lxPicLive(p);
+  };
+  const move = ev => {
+    shift = ev.shiftKey;
+    last = [Math.round((ev.clientX - x0) / kk), Math.round((ev.clientY - y0) / kk)];
+    lxRAF(apply);
+  };
+  const up = () => {
+    LX.over.removeEventListener('pointermove', move);
+    LX.over.removeEventListener('pointerup', up);
+    LX.over.removeEventListener('pointercancel', up);
+    LX.dragging = false;
+    if(!resize){ p.x = b.x + last[0]; p.y = b.y + last[1]; }
+    p.dxy = null;
+    lxPlace();
+    lxPicsSave(); lxInspector(); lxPicList();
+  };
+  LX.over.addEventListener('pointermove', move);
+  LX.over.addEventListener('pointerup', up);
+  LX.over.addEventListener('pointercancel', up);
+}
+
+/* ---- putting one's pictures into the firmware -------------------------
+   Two ways, both drawn by the firmware in the emulator before anything is
+   written: new widgets (a code stub the emulator runs), or a picture over an
+   image the screen already shows (data only). */
+
+function lxEmbedDialog(r, label, onOk){
+  if(!r.ok){ log('вшить не вышло: ' + (r.error || '?'), 'r'); return; }
+  $('#lxembedimg').src = r.frame;
+  $('#lxembedmeta').innerHTML = label +
+    (r.errors && r.errors.length ? ' · <span style="color:var(--warn)">⚠ ' + lxEsc(r.errors[0]) + '</span>' : '');
+  const ok = $('#lxembedok');
+  ok.onclick = async () => {
+    ok.disabled = true;
+    try{
+      const c = await api('api/embed_commit', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                               body: JSON.stringify({token: r.token})});
+      if(c.ok){ log('✓ вписано в прошивку (' + c.bytes + ' Б)', 'g'); onOk(); }
+    }finally{ ok.disabled = false; $('#lxembed').close(); }
+  };
+  $('#lxembed').showModal();
+}
+
+async function lxEmbedNew(){
+  const pics = LX.pics;
+  if(!pics.length) return;
+  const body = {screen: LX.sid, mode: 'new',
+                pics: pics.map(p => ({data: p.data, x: p.x, y: p.y, w: p.w, h: p.h}))};
+  lxBusy('прошивка рисует с вставкой…');
+  let r;
+  try{ r = await api('api/embed_preview', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); }
+  catch(_){ lxBusy(''); return; }
+  lxBusy('');
+  lxEmbedDialog(r, pics.length + (pics.length === 1 ? ' новый виджет' : ' новых виджета') +
+    ' · вставка ' + r.bytes + ' Б в код', async () => {
+    pics.forEach(p => { p.baked = 'new'; });   // the firmware draws them now
+    lxPicsSave();
+    await refreshEdits();
+    LX.sid = null; lxLoad();
+  });
+}
+
+/* The image on the screen that sits under a picture - its own image widget,
+   the smallest one covering the picture's middle. */
+function lxSlotUnder(p){
+  const s = LX.shot, cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+  let best = null, area = 1e9;
+  s.widgets.forEach(w => {
+    if(!w.img || w.hidden) return;
+    if(cx < w.x1 || cx > w.x2 || cy < w.y1 || cy > w.y2) return;
+    const a = (w.x2 - w.x1 + 1) * (w.y2 - w.y1 + 1);
+    if(a < area){ area = a; best = w; }
+  });
+  return best;
+}
+
+async function lxEmbedSlot(k){
+  const p = LX.pics[k];
+  if(p.baked){ log('эта картинка уже вписана', 'r'); return; }
+  const w = lxSlotUnder(p);
+  if(!w){ log('под этой картинкой нет картинки-слота на экране — используй «Вшить в прошивку» (новым виджетом)', 'r'); return; }
+  const body = {screen: LX.sid, mode: 'slot',
+                pics: [{data: p.data, slot: w.img, w: w.x2 - w.x1 + 1, h: w.y2 - w.y1 + 1}]};
+  lxBusy('прошивка рисует с заменой…');
+  let r;
+  try{ r = await api('api/embed_preview', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); }
+  catch(_){ lxBusy(''); return; }
+  lxBusy('');
+  const b = r.embed || {};
+  lxEmbedDialog(r, 'заменяет картинку ' + (b.orig ? b.orig[0] + '×' + b.orig[1] : '') +
+    ' на экране · твоя вписана как ' + b.w + '×' + b.h, async () => {
+    LX.pics.splice(k, 1); LX.pic = null;      // its content lives in the slot now
+    lxPicsSave();
+    await refreshEdits();
+    LX.sid = null; lxLoad();
+  });
+}
+
+/* The frame the firmware drew (with the pending numbers, once redrawn) and
+   one's own pictures on top, at the display's own 320x240 or scaled. */
+async function lxExport(){
+  if(!LX.shot) return;
+  const S = LX.S, cv = document.createElement('canvas');
+  cv.width = 320 * S; cv.height = 240 * S;
+  const g = cv.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  const load = src => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = src; });
+  g.drawImage(await load(LX.shot.frame), 0, 0, 320 * S, 240 * S);
+  for(const p of LX.pics) g.drawImage(await load(p.data), p.x * S, p.y * S, p.w * S, p.h * S);
+  const a = document.createElement('a');
+  a.href = cv.toDataURL('image/png');
+  a.download = 'gp150_screen_' + lxHex(LX.sid) + (Object.keys(LX.pending).length ? '_edited' : '') + '.png';
+  a.click();
+}
+
+/* ---- the static reading, when the emulator cannot run here -------------
    Every widget's position and size is an immediate in the interface code, so
    moving a box here is a change to those numbers and nothing else. */
 
 const LYS = 2;                     /* the canvas is the 320x240 screen at 2x */
 let LY = {screens: [], items: [], sel: -1, dirty: {}, stamp: 0, photos: {}};
 
-async function lyInit(){
+async function lyStaticInit(){
   let d;
   $('#lystate').textContent = 'читаю раскладку…';
-  try{ d = await api('/api/layout'); }
+  try{ d = await api('api/layout'); }
   catch(_){ $('#lystate').textContent=''; log('сначала открой прошивку','r'); return }
   $('#lystate').textContent = '';
   LY.screens = d.screens;
@@ -1400,7 +2806,7 @@ async function lyUpload(){
   if(!f) return;
   const data = await readFileAsDataURL(f);
   const cur = +$('#lyscr').value || 0;
-  await api('/api/screen_photo', {method:'POST',
+  await api('api/screen_photo', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({screen: cur, data})});
   log('фото для экрана ' + cur + ' загружено — подгони обрезку по краям дисплея','g');
@@ -1409,7 +2815,7 @@ async function lyUpload(){
 }
 
 async function lyPhotos(){
-  try{ const d = await api('/api/screen_photos'); LY.photos = d.photos || {}; }
+  try{ const d = await api('api/screen_photos'); LY.photos = d.photos || {}; }
   catch(_){ LY.photos = {}; }
 }
 
@@ -1419,7 +2825,7 @@ async function lyCrop(){
                 r: +$('#lycr').value/100, b: +$('#lycb').value/100};
   $('#lycropmeta').textContent = 'слева ' + $('#lycl').value + '%, сверху ' +
     $('#lyct').value + '%, справа ' + $('#lycr').value + '%, снизу ' + $('#lycb').value + '%';
-  await api('/api/screen_photo', {method:'POST',
+  await api('api/screen_photo', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({screen: cur, crop})});
   LY.photos[cur] = [crop.l, crop.t, crop.r, crop.b];
@@ -1429,7 +2835,7 @@ async function lyCrop(){
 async function lyPhotoDrop(){
   const cur = +$('#lyscr').value || 0;
   if(!confirm('Убрать фото экрана ' + cur + '?')) return;
-  await api('/api/screen_photo', {method:'POST',
+  await api('api/screen_photo', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({screen: cur, remove: true})});
   await lyPhotos(); lyDraw();
@@ -1437,7 +2843,7 @@ async function lyPhotoDrop(){
 
 async function lyLoad(){
   const i = +$('#lyscr').value || 0;
-  const d = await api('/api/layout_screen?screen=' + i);
+  const d = await api('api/layout_screen?screen=' + i);
   LY.items = d.items; LY.sel = -1; LY.dirty = {}; LY.stamp = Date.now();
   await lyPhotos();
   const c0 = LY.photos[i];
@@ -1458,7 +2864,7 @@ function lyDraw(){
   const hasPhoto = LY.photos && (cur in LY.photos);
   if(hasPhoto || $('#lyreal').checked){
     const bg = document.createElement('img');
-    bg.src = (hasPhoto ? '/api/screen_photo?screen=' : '/api/screen_render?screen=') +
+    bg.src = (hasPhoto ? 'api/screen_photo?screen=' : 'api/screen_render?screen=') +
              cur + '&scale=' + LYS + '&t=' + LY.stamp;
     bg.style.cssText = 'position:absolute;left:0;top:0;image-rendering:pixelated;' +
                        'pointer-events:none';
@@ -1630,7 +3036,7 @@ async function lyApply(){
   const edits = Object.keys(LY.dirty).map(at => ({at: +at, value: +LY.dirty[at]}));
   if(!edits.length){ log('нечего писать','r'); return }
   if(!confirm('Записать ' + edits.length + ' чисел в прошивку?')) return;
-  const d = await api('/api/layout_set', {method:'POST',
+  const d = await api('api/layout_set', {method:'POST',
     headers:{'Content-Type':'application/json'}, body: JSON.stringify({edits})});
   log('✓ записано ' + d.written +
       (d.failed.length ? ', ' + d.failed.length + ' не влезли: ' + d.failed[0].why : ''),
@@ -1650,7 +3056,7 @@ let SYSF=[];
 
 async function sysLoad(){
   let d;
-  try{ d=await api('/api/sysfonts'); }
+  try{ d=await api('api/sysfonts'); }
   catch(_){ log('сначала открой прошивку','r'); return }
   SYSF=d.items;
   const sel=$('#sysel'); sel.innerHTML='';
@@ -1669,7 +3075,7 @@ function sysSheet(){
   $('#sysinfo').innerHTML=`дескриптор 0x${f.dsc.toString(16).toUpperCase()} ·
     растр 0x${f.bitmap.toString(16).toUpperCase()} · ${f.blob} байт под глифы ·
     ASCII: ${f.ascii} символов`;
-  $('#syssheet').innerHTML=`<img src="/api/sysfont_sheet?font=${i}&scale=2&t=${Date.now()}">`;
+  $('#syssheet').innerHTML=`<img src="api/sysfont_sheet?font=${i}&scale=2&t=${Date.now()}">`;
 }
 
 async function sysReplace(){
@@ -1681,7 +3087,7 @@ async function sysReplace(){
   if(!confirm(`Заменить системный шрифт #${i} (${f.height} px) на «${face}»?`)) return;
   const size=+$('#syssize').value||0;
   try{
-    const d=await api('/api/sysfont_replace',{method:'POST',
+    const d=await api('api/sysfont_replace',{method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({font:i,ttf:ttf,size:size||null})});
     if(!d.ok){log(d.error,'r');return}
@@ -1700,7 +3106,7 @@ let LABELS=[];
 
 async function labelsLoad(){
   let d;
-  try{ d=await api('/api/labels'); }
+  try{ d=await api('api/labels'); }
   catch(_){ log('сначала открой прошивку','r'); return }
   LABELS=d.items;
   if(!LABELS.length){ log('надписей в картинках не нашлось','r'); return }
@@ -1715,10 +3121,10 @@ function labelsDraw(){
   g.innerHTML=LABELS.map((s,i)=>{
     const q=`off=${s.off}&w=${s.w}&h=${s.h}&scale=2&t=${Date.now()}`;
     const after=s.text
-      ? `<img src="/api/labelpreview?${q}&text=${encodeURIComponent(s.text)}&font=${encodeURIComponent(font)}&pad=${pad}&dy=${dy}">`
+      ? `<img src="api/labelpreview?${q}&text=${encodeURIComponent(s.text)}&font=${encodeURIComponent(font)}&pad=${pad}&dy=${dy}">`
       : `<span class="meta">впиши подпись →</span>`;
     return `<div class="row" style="gap:10px;align-items:center;padding:3px 0;border-bottom:1px solid #1c1f26">
-      <img src="/api/labelpreview?${q}" style="background:#0b0d11;border-radius:3px">
+      <img src="api/labelpreview?${q}" style="background:#0b0d11;border-radius:3px">
       <span class="meta">→</span>
       <span style="min-width:${s.w*2}px;display:inline-block">${after}</span>
       <span class="meta" style="width:88px">0x${s.off.toString(16).toUpperCase()}</span>
@@ -1733,7 +3139,7 @@ async function labelsApply(){
   const face=($('#fontsel').selectedOptions[0]||{}).textContent||'по умолчанию';
   if(!confirm(`Перерисовать ${slots.length} надпис(ь/и) шрифтом «${face}»?`)) return;
   try{
-    const d=await api('/api/retypeset',{method:'POST',headers:{'Content-Type':'application/json'},
+    const d=await api('api/retypeset',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({slots, font:$('#fontsel').value,
                            pad:+$('#lpad').value, dy:+$('#ldy').value})});
     slots.forEach(s=>DIRTY.add(s.off));
@@ -1752,7 +3158,7 @@ let BSLOTS=[];
 
 async function batchLoad(){
   let d;
-  try{ d=await api('/api/curated'); }
+  try{ d=await api('api/curated'); }
   catch(_){ log('сначала открой прошивку','r'); return }
   if(!d.items.length){ log('в этом файле нет дескрипторов картинок','r'); return }
   BSLOTS=d.items.map(ic=>({off:ic.off,w:ic.w,h:ic.h,grade:ic.grade,on:false,text:''}));
@@ -1773,7 +3179,7 @@ function batchDraw(){
     const i=BSLOTS.indexOf(s);
     return `<div class="row" style="gap:8px;align-items:center;padding:2px 0">
       <input type="checkbox" ${s.on?'checked':''} onchange="BSLOTS[${i}].on=this.checked;batchCount()">
-      <img src="/api/image?off=${s.off}&w=${s.w}&h=${s.h}&scale=1&t=${Date.now()}"
+      <img src="api/image?off=${s.off}&w=${s.w}&h=${s.h}&scale=1&t=${Date.now()}"
            width="${Math.min(s.w,64)}" style="background:#0b0d11;border-radius:3px">
       <span class="meta" style="width:110px">${s.w}&times;${s.h}${s.grade&&s.grade!=='art'?' · '+s.grade:''}</span>
       <span class="meta" style="width:90px">0x${s.off.toString(16).toUpperCase()}</span>
@@ -1799,7 +3205,7 @@ async function batchApply(){
   if(!confirm(`Вписать надписи в ${slots.length} слот(ов) шрифтом «${
       ($('#fontsel').selectedOptions[0]||{}).textContent||'по умолчанию'}»?`)) return;
   try{
-    const d=await api('/api/text_batch',{method:'POST',headers:{'Content-Type':'application/json'},
+    const d=await api('api/text_batch',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({slots, font:p.font, size:p.size, color:p.color,
         align:p.align, over:p.over, outline:p.outline, ocolor:p.ocolor, dy:p.dy,
         keep_alpha:$('#fkeep').checked})});
@@ -1817,7 +3223,7 @@ function drawFont(){
   for(let k=0;k<n;k++){
     const o=off+k*w*h*3;
     const d=document.createElement('div');d.className='tile';
-    d.innerHTML=`<img src="/api/image?off=${o}&w=${w}&h=${h}&scale=3&t=${Date.now()}"
+    d.innerHTML=`<img src="api/image?off=${o}&w=${w}&h=${h}&scale=3&t=${Date.now()}"
                       width="${w*3}" height="${h*3}"><div class="n">${k}</div>`;
     d.onclick=()=>replaceOne(o,w,h);
     g.appendChild(d);
@@ -1832,7 +3238,7 @@ function fillInfo(){
     tr.innerHTML=`<td><b>${s.tag}</b></td>
       <td class="off">0x${s.flash.toString(16).toUpperCase().padStart(8,'0')}</td>
       <td class="off">0x${s.off.toString(16).toUpperCase().padStart(8,'0')}</td>
-      <td>${(s.len/1024).toFixed(0)} KB</td>
+      <td>${(s.len/1024).toFixed(0)} КБ</td>
       <td class="off">0x${s.crc.toString(16).toUpperCase().padStart(4,'0')}</td>`;
     tb.appendChild(tr);
   });
@@ -1842,18 +3248,18 @@ function fillInfo(){
 let ASSET_TARGET=null;
 function pickFromAssets(off,w,h){ASSET_TARGET={off,w,h};assetDlg();}
 async function assetDlg(dir){
-  const d=await api('/api/assets'+(dir!==undefined?'?dir='+encodeURIComponent(dir):''));
-  if(!d.root){alert('Valeton Suite artwork not found on this machine');return}
+  const d=await api('api/assets'+(dir!==undefined?'?dir='+encodeURIComponent(dir):''));
+  if(!d.root){alert('Картинки Valeton Suite здесь не найдены');return}
   const tgt=ASSET_TARGET;
-  $('#dlgbody').innerHTML=`<b>Valeton Suite artwork</b>
+  $('#dlgbody').innerHTML=`<b>Картинки Valeton Suite</b>
     <div class="meta" style="margin:6px 0">${d.rel||'image'} ${tgt?
-      `· replacing the tile at 0x${tgt.off.toString(16).toUpperCase()} (${tgt.w}×${tgt.h})`:
-      '· pick a folder, then a tile to apply it to'}</div>
+      `· заменяем плитку 0x${tgt.off.toString(16).toUpperCase()} (${tgt.w}×${tgt.h})`:
+      '· выберите папку, затем плитку, на которую поставить картинку'}</div>
     <div id="acrumbs" class="row" style="gap:6px;margin-bottom:8px"></div>
     <div class="grid" id="agrid" style="max-height:400px;overflow:auto"></div>`;
   const cr=$('#acrumbs');
   const up=document.createElement('button');
-  up.textContent=d.rel?'⬅ up':'root';
+  up.textContent=d.rel?'⬅ наверх':'в начало';
   up.onclick=()=>assetDlg(d.parent||'');
   cr.appendChild(up);
   d.dirs.forEach(x=>{const b=document.createElement('button');b.textContent='📁 '+x;
@@ -1862,19 +3268,19 @@ async function assetDlg(dir){
   d.files.forEach(f=>{
     const rel=(d.rel?d.rel+'/':'')+f;
     const t=document.createElement('div');t.className='tile';
-    t.innerHTML=`<img src="/api/asset?path=${encodeURIComponent(rel)}&max=64" height="64">
+    t.innerHTML=`<img src="api/asset?path=${encodeURIComponent(rel)}&max=64" height="64">
                  <div class="n" style="max-width:90px;overflow:hidden;text-overflow:ellipsis">${f.replace('.png','')}</div>`;
     t.onclick=async()=>{
-      if(!ASSET_TARGET){alert('Pick a tile in the grid first, then choose artwork.');return}
+      if(!ASSET_TARGET){alert('Сначала выберите плитку в сетке, потом картинку.');return}
       const {off,w,h}=ASSET_TARGET;
-      await api('/api/replace',{method:'POST',headers:{'Content-Type':'application/json'},
+      await api('api/replace',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({off,w,h,asset:rel,preserve_alpha:$('#palpha').checked})});
       DIRTY.add(off); log(`✓ 0x${off.toString(16).toUpperCase()} ← ${rel}`,'g');
       dlg.close(); ASSET_TARGET=null; await refreshEdits(); drawTiles();
     };
     g.appendChild(t);
   });
-  if(!d.files.length&&!d.dirs.length)g.innerHTML='<div class="hint">empty</div>';
+  if(!d.files.length&&!d.dirs.length)g.innerHTML='<div class="hint">пусто</div>';
   $('#dlgok').style.display='none';
   dlg.showModal();
 }
@@ -1882,41 +3288,547 @@ async function assetDlg(dir){
 /* ---------- dialogs ---------- */
 const dlg=$('#dlg');
 async function openDlg(dir){
-  const d=await api('/api/browse'+(dir?'?dir='+encodeURIComponent(dir):''));
-  $('#dlgbody').innerHTML=`<b>Open firmware</b>
+  const d=await api('api/browse'+(dir?'?dir='+encodeURIComponent(dir):''));
+  $('#dlgbody').innerHTML=`<b>Открыть прошивку</b>
     <div class="meta" style="margin:6px 0">${d.dir}</div>
     <div class="list" id="fl"></div>`;
   const fl=$('#fl');
   const add=(t,fn,cls)=>{const e=document.createElement('div');e.textContent=t;e.onclick=fn;
     if(cls)e.style.color=cls;fl.appendChild(e)};
-  add('.. (up)',()=>openDlg(d.parent),'#98a0b0');
+  add('.. (наверх)',()=>openDlg(d.parent),'#98a0b0');
   d.dirs.forEach(x=>add('📁 '+x,()=>openDlg(d.dir+'\\'+x),'#98a0b0'));
-  d.files.forEach(x=>add('   '+x,async()=>{dlg.close();log('opening '+x);
-    await api('/api/open?path='+encodeURIComponent(d.dir+'\\'+x));
-    DIRTY.clear();await refresh();log('✓ loaded '+x,'g')}));
+  d.files.forEach(x=>add('   '+x,async()=>{dlg.close();log('открываю '+x);
+    await api('api/open?path='+encodeURIComponent(d.dir+'\\'+x));
+    DIRTY.clear();await refresh();log('✓ открыта '+x,'g')}));
   $('#dlgok').style.display='none';
   dlg.showModal();
 }
 function buildDlg(){
   if(!ST||!ST.loaded)return;
   const base=ST.path.replace(/\.bin$/i,'')+' modded.bin';
-  $('#dlgbody').innerHTML=`<b>Build firmware</b>
-    <div class="hint" style="margin:8px 0">Model string and version label are left untouched —
-      newer boot software refuses an image whose version label changed.</div>
+  $('#dlgbody').innerHTML=`<b>Собрать прошивку</b>
+    <div class="hint" style="margin:8px 0">Строку модели и номер версии не трогаем — новый
+      загрузчик отказывается от образа, у которого сменилась версия.</div>
     <input id="outp" style="width:100%" value="${base.replace(/"/g,'&quot;')}">`;
   $('#dlgok').style.display='';
   $('#dlgok').onclick=async()=>{
     const out=$('#outp').value;dlg.close();
-    try{const r=await api('/api/build',{method:'POST',
+    try{const r=await api('api/build',{method:'POST',
       headers:{'Content-Type':'application/json'},body:JSON.stringify({out})});
-      log(`✓ built ${r.path}\n  ${r.size} bytes (stock ${r.original_size}), ${r.edits} edits`,'g');
-      alert('Built:\n'+r.path+'\n'+r.size+' bytes');
+      log(`✓ собрано: ${r.path}\n  ${r.size} байт (заводская ${r.original_size}), правок: ${r.edits}`,'g');
+      alert('Собрано:\n'+r.path+'\n'+r.size+' байт');
     }catch(_){}
   };
   dlg.showModal();
 }
-async function revert(){if(!confirm('Discard all edits?'))return;
-  await api('/api/revert',{method:'POST'});DIRTY.clear();await refresh();log('reverted');}
+async function revert(){if(!confirm('Выбросить все правки?'))return;
+  await api('api/revert',{method:'POST'});DIRTY.clear();await refresh();log('откатил');}
 
 refresh();
+
+/* ---------------- MUZLO: веб-режим ----------------
+   На сервере MUZLO у Studio нет ни диска пользователя, ни педали: прошивки и
+   капчи загружаются в свою папку, собранное скачивается, а прошивает
+   Valeton Suite на компьютере. Здесь только то, что для этого меняется;
+   локальный запуск (python server.py) работает как раньше. */
+let WEB=false;
+const fmtSize=b=>b>=1048576?(b/1048576).toFixed(2)+' МБ':Math.max(1,Math.round(b/1024))+' КБ';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function download(name){
+  const a=document.createElement('a');
+  a.href='api/download?name='+encodeURIComponent(name);
+  a.download=name; document.body.appendChild(a); a.click(); a.remove();
+}
+
+async function upload(file){
+  const r=await fetch('api/upload?name='+encodeURIComponent(file.name),{method:'POST',body:file});
+  const j=await r.json().catch(()=>({error:'HTTP '+r.status}));
+  if(j.error){log('✗ '+j.error,'e');throw new Error(j.error)}
+  log('✓ загружен '+j.name+' ('+fmtSize(j.size)+')','g');
+  return j.name;
+}
+
+function pickLocal(accept){return new Promise(res=>{
+  const i=document.createElement('input'); i.type='file'; i.accept=accept;
+  i.onchange=()=>res(i.files[0]||null); i.click();
+})}
+
+async function webFiles(ext){ const d=await api('api/browse?ext='+encodeURIComponent(ext)); return d.items||[]; }
+
+function fileRows(items, actions){
+  if(!items.length) return '<div class="vs-empty">Пока пусто.</div>';
+  return items.map((f,i)=>`<div class="vs-file"><span class="nm" title="${esc(f.name)}">${esc(f.name)}</span>
+     <span class="sz">${fmtSize(f.size)} · ${new Date(f.mtime*1000).toLocaleDateString('ru-RU')}</span>
+     ${actions.map(a=>`<button data-i="${i}" data-a="${a[0]}"${a[2]?` class="${a[2]}"`:''}>${a[1]}</button>`).join('')}</div>`).join('');
+}
+
+async function removeWeb(name){
+  if(!confirm('Удалить «'+name+'»?')) return false;
+  try{ await api('api/remove',{method:'POST',headers:{'Content-Type':'application/json'},
+         body:JSON.stringify({name})}); return true; }catch(_){ return false; }
+}
+
+async function openWeb(name){
+  if(dlg.open) dlg.close();
+  log('открываю '+name);
+  try{ await api('api/open?path='+encodeURIComponent(name)); DIRTY.clear(); await refresh();
+       log('✓ открыта '+name,'g'); drawTiles(); }catch(_){}
+}
+
+async function webOpenDlg(){
+  let items=[];
+  try{ items=await webFiles('.bin'); }catch(_){}
+  $('#dlgbody').innerHTML=`<b>Прошивки</b>
+    <div class="hint" style="margin:6px 0 4px">Загрузите файл прошивки GP-150 (.bin) — заводскую
+      берут на сайте Valeton, в разделе загрузок. Файлы лежат в вашей папке на сервере;
+      прошивки, собранные здесь, появляются в этом же списке.</div>
+    <div class="row" style="margin-top:12px"><button id="vsup">Загрузить прошивку…</button></div>
+    <div class="vs-files" id="vsfl">${fileRows(items,[['open','Открыть'],['get','Скачать'],['del','Удалить','danger']])}</div>`;
+  $('#vsup').onclick=async()=>{ const f=await pickLocal('.bin'); if(!f)return;
+    try{ const n=await upload(f); await openWeb(n); }catch(_){} };
+  $('#vsfl').onclick=async e=>{ const b=e.target.closest('button'); if(!b)return;
+    const f=items[+b.dataset.i]; if(!f)return;
+    if(b.dataset.a==='open') await openWeb(f.name);
+    else if(b.dataset.a==='get') download(f.name);
+    else if(b.dataset.a==='del'){ if(await removeWeb(f.name)) webOpenDlg(); }
+  };
+  $('#dlgok').style.display='none'; $('#dlgok').textContent='OK';
+  if(!dlg.open) dlg.showModal();
+}
+
+function webBuildDlg(){
+  if(!ST||!ST.loaded){ log('сначала открой прошивку','r'); openDlg(); return; }
+  const base=(ST.path||'GP-150').replace(/\.bin$/i,'').replace(/ modded$/,'')+' modded.bin';
+  $('#dlgbody').innerHTML=`<b>Собрать прошивку</b>
+    <div class="hint" style="margin:8px 0">Контрольные суммы пересчитаются, сжатие повторит
+      заводское байт в байт. Строку модели и номер версии не трогаем — новый загрузчик
+      отказывается от образа, у которого сменилась версия. Готовый файл скачается и
+      останется в списке прошивок.</div>
+    <input id="outp" style="width:100%" value="${esc(base)}">`;
+  $('#dlgok').style.display=''; $('#dlgok').textContent='Собрать и скачать';
+  $('#dlgok').onclick=async()=>{
+    const out=$('#outp').value.trim(); if(!out)return; dlg.close();
+    $('#dlgok').textContent='OK';
+    try{ const r=await api('api/build',{method:'POST',headers:{'Content-Type':'application/json'},
+           body:JSON.stringify({out})});
+      log(`✓ собрано: ${r.name}, ${fmtSize(r.size)} (заводская ${fmtSize(r.original_size)}), правок: ${r.edits}`,'g');
+      download(r.name);
+    }catch(_){}
+  };
+  dlg.showModal();
+}
+
+async function webDevInit(){
+  let items=[];
+  try{ items=await webFiles('.bin'); }catch(_){}
+  const box=$('#devfiles');
+  box.innerHTML=fileRows(items,[['chk','Проверить'],['get','Скачать']]);
+  box.onclick=async e=>{ const b=e.target.closest('button'); if(!b)return;
+    const f=items[+b.dataset.i]; if(!f)return;
+    if(b.dataset.a==='get') return download(f.name);
+    $('#dvwebstate').textContent='проверяю «'+f.name+'»…';
+    let d; try{ d=await api('api/validate?path='+encodeURIComponent(f.name)); }
+    catch(e){ $('#dvwebstate').textContent='проверка не удалась: '+(e&&e.message||e); return }
+    if(!d.ok){ $('#dvwebstate').textContent='проверка не удалась: '+(d.error||''); return }
+    const whole=d.sealed?'<b style="color:var(--good)">сумма файла верна</b>'
+      :`<b style="color:var(--bad)">сумма файла устарела</b> (записано 0x${d.stored.toString(16).toUpperCase()}, должно быть 0x${d.calc.toString(16).toUpperCase()}) — Suite такой файл не примет`;
+    const reg=d.regions_ok?'<b style="color:var(--good)">все области сходятся</b>'
+      :`<b style="color:var(--bad)">области не сходятся</b>${d.parse_error?' ('+esc(d.parse_error)+')':''}`;
+    $('#dvwebstate').innerHTML=`«${esc(f.name)}»: ${whole} · ${reg} · ${esc(d.model||'')} ${esc(d.version||'')} · ${fmtSize(d.size)}`;
+    log(`проверка ${f.name}: ${d.sealed&&d.regions_ok?'годна':'НЕ годна'}`, d.sealed&&d.regions_ok?'g':'r');
+  };
+}
+
+async function webNamBrowse(){
+  let items=[];
+  try{ items=await webFiles('.nam'); }catch(_){}
+  const box=$('#nmfiles'); box.style.display='';
+  box.innerHTML=`<div class="row"><button id="nmup">Загрузить капчу…</button>
+      <span class="meta">.nam — например, с TONE3000; обученные здесь появятся в этом же списке</span></div>
+    <div class="vs-files" id="nmfl">${fileRows(items,[['pick','Выбрать'],['get','Скачать'],['del','Удалить','danger']])}</div>`;
+  $('#nmup').onclick=async()=>{ const f=await pickLocal('.nam'); if(!f)return;
+    try{ const n=await upload(f); webNamBrowse(); namPick(n); }catch(_){} };
+  $('#nmfl').onclick=async e=>{ const b=e.target.closest('button'); if(!b)return;
+    const f=items[+b.dataset.i]; if(!f)return;
+    if(b.dataset.a==='pick') namPick(f.name);
+    else if(b.dataset.a==='get') download(f.name);
+    else if(b.dataset.a==='del'){ if(await removeWeb(f.name)) webNamBrowse(); }
+  };
+}
+
+function namDownload(){
+  const n=$('#nmout').value.trim();
+  if(!n){ log('сначала обучи модель','r'); return }
+  download(n);
+}
+
+async function initEnv(){
+  try{ const e=await api('api/env'); WEB=!!e.web; }catch(_){ WEB=false; }
+  if(WEB){
+    document.documentElement.classList.add('web');
+    openDlg=webOpenDlg; buildDlg=webBuildDlg; deployDlg=webBuildDlg;
+    devInit=webDevInit; namBrowse=webNamBrowse;
+    $('#buildbtn').textContent='Собрать и скачать…';
+    $('#nmpath').placeholder='капча .nam — загрузите кнопкой «Обзор…»';
+    $('#nmpath').readOnly=true;
+  }
+  await refresh();
+}
+const _refreshBase=refresh;
+refresh=async function(){
+  try{ await _refreshBase(); } finally { const w=$('#welcome'); if(w) w.hidden=!!(ST&&ST.loaded); }
+};
+initEnv();
+
+/* ---------------- Presets: .prst files and the pedal over USB MIDI ----------
+   A GP-150 preset is 1128 bytes: the pedal's own "current patch" object 0x3011
+   with a 4-byte id/size in front. Inside, 12 blocks of 68 bytes starting at
+   0x84 (on/off u32, model fxid u32, 15 float parameters), block id = the
+   module id of Suite's catalog; the chain order is the 12 bytes at 0x78; the
+   name sits at 0x2C, tempo at 0x24, patch volume at 0x26. The checksum at 0x0E
+   is CRC-16/MODBUS, big-endian, over 0x0C..1124 with itself zeroed - checked
+   on 214 of 214 presets exported from Suite. */
+const PRE={files:[],cur:-1,cat:null,byFx:new Map()};
+const PRE_AB=['PRE','WAH','DST','N→S','AMP','NR','CAB','EQ','MOD','DLY','RVB','VOL'];
+const PRE_RU=['Преамп','Вау','Перегруз','SnapTone','Усилитель','Шумодав','Кабинет','Эквалайзер','Модуляция','Дилей','Реверб','Громкость'];
+const PRE_EMPTY=0x06000003;                     // what Suite leaves in an unused block
+const PRE_CC=[1,2,3,4,5,0,6,7,8,9,10,11];      // block id → module index of the manual's CC 48-59
+const PR0=0x84, PRS=68;
+
+async function preInit(){
+  if(!PRE.cat){
+    try{
+      PRE.cat=await api('api/presets/catalog');
+      PRE.cat.modules.forEach(m=>m.models.forEach(x=>PRE.byFx.set(x.fx,{m,x})));
+    }catch(e){ $('#preempty').textContent='Нет каталога эффектов: '+e.message; }
+  }
+  preList(); preDraw();
+}
+function preDV(p){return new DataView(p.b.buffer)}
+function preParse(buf,label){
+  const b=new Uint8Array(buf);
+  if(b.length!==1128||b[0]!==0x11||b[1]!==0x30) throw new Error(label+': это не пресет GP-150 (нужно 1128 байт)');
+  return {label,b:new Uint8Array(b),dirty:false,pedal:false};
+}
+function preGetName(p){let s='';for(let i=0x2C;i<0x2C+16&&p.b[i];i++)s+=String.fromCharCode(p.b[i]);return s}
+function preCrc(b){
+  const d=b.slice(); d[0xE]=d[0xF]=0;
+  let c=0xFFFF;
+  for(let i=0xC;i<1124;i++){c^=d[i];for(let k=0;k<8;k++)c=(c&1)?(c>>>1)^0xA001:c>>>1}
+  b[0xE]=c>>8; b[0xF]=c&0xFF;
+}
+function preBlock(p,r){const d=preDV(p),o=PR0+r*PRS,fx=d.getUint32(o+4,true);return{o,on:d.getUint32(o,true)===1,fx,used:r===11||fx!==PRE_EMPTY}}
+// the VOL block's one model is "Volume" - the same id Suite parks in unused blocks
+function preCurP(){return PRE.files[PRE.cur]}
+function preTouch(){const p=preCurP();if(p){p.dirty=true;preList()}}
+
+async function preOpenFiles(list){
+  for(const f of list){
+    try{ PRE.files.push(preParse(await f.arrayBuffer(),f.name)); }
+    catch(e){ log('✗ '+esc(e.message),'e'); }
+  }
+  if(PRE.cur<0&&PRE.files.length) PRE.cur=0;
+  if(list.length) PRE.cur=PRE.files.length-1;
+  preList(); preDraw();
+}
+function preList(){
+  const el=$('#prelist'); if(!el) return;
+  el.innerHTML=PRE.files.map((p,i)=>{
+    const n=p.b[4]+1;
+    return `<div class="pre-item${i===PRE.cur?' on':''}" onclick="preSel(${i})">
+      <span class="pre-no">${String(n).padStart(3,'0')}</span>
+      <span class="pre-nm">${esc(preGetName(p)||'без имени')}</span>
+      ${p.pedal?'<span class="pre-src">педаль</span>':''}${p.dirty?'<span class="pre-dot" title="есть несохранённые правки"></span>':''}
+      <span class="pre-x" title="Убрать из списка" onclick="event.stopPropagation();preClose(${i})">×</span></div>`}).join('')
+    || '<div class="hint">Пока пусто.</div>';
+}
+function preSel(i){PRE.cur=i;preList();preDraw()}
+function preClose(i){PRE.files.splice(i,1);if(PRE.cur>=PRE.files.length)PRE.cur=PRE.files.length-1;preList();preDraw()}
+
+function preDraw(){
+  const p=preCurP();
+  $('#preempty').hidden=!!p; $('#prebody').hidden=!p;
+  if(!p) return;
+  const d=preDV(p);
+  $('#prename').value=preGetName(p);
+  $('#preidx').value=p.b[4]+1;
+  $('#prebpm').value=d.getUint16(0x24,true);
+  $('#prevol').value=d.getUint16(0x26,true); $('#prevolv').textContent=d.getUint16(0x26,true);
+  preDrawChain();
+  const order=[...p.b.slice(0x78,0x84)];
+  $('#preblocks').innerHTML=order.map(r=>preBlockHtml(p,r)).join('');
+}
+function preDrawChain(){
+  const p=preCurP(); const order=[...p.b.slice(0x78,0x84)];
+  $('#prechain').innerHTML=order.map((r,k)=>{
+    const b=preBlock(p,r), used=b.used;
+    return `<div class="pre-chip${b.on&&used?' on':''}${used?'':' empty'}" title="${esc(PRE_RU[r]||'')}">
+      <span class="pre-mv" onclick="preMove(${k},-1)">‹</span>
+      <span onclick="document.getElementById('preb${r}').scrollIntoView({behavior:'smooth',block:'center'})">${PRE_AB[r]||r}</span>
+      <span class="pre-mv" onclick="preMove(${k},1)">›</span></div>`}).join('');
+}
+function preBlockHtml(p,r){
+  const b=preBlock(p,r), d=preDV(p);
+  const mod=PRE.cat&&PRE.cat.modules.find(m=>m.id===r);
+  const hit=PRE.byFx.get(b.fx);
+  const models=mod?mod.models.filter(x=>r===11||x.fx!==PRE_EMPTY):[];
+  const groups={};
+  models.forEach(x=>{(groups[x.type||'']=groups[x.type||'']||[]).push(x)});
+  let opts=r===11?'':`<option value="${PRE_EMPTY}"${b.fx===PRE_EMPTY?' selected':''}>— пусто —</option>`;
+  if(hit&&!models.includes(hit.x)&&b.used) opts+=`<option value="${b.fx}" selected>${esc(hit.x.t)}</option>`;
+  if(!hit&&b.used) opts+=`<option value="${b.fx}" selected>модель 0x${b.fx.toString(16)}</option>`;
+  for(const [g,xs] of Object.entries(groups)){
+    opts+=(g&&g!=='None'?`<optgroup label="${esc(g)}">`:'')+xs.map(x=>`<option value="${x.fx}"${x.fx===b.fx?' selected':''}>${esc(x.t)}${x.origin&&x.origin!==x.t&&/[a-z]/i.test(x.origin)?' · '+esc(x.origin):''}</option>`).join('')+(g&&g!=='None'?'</optgroup>':'');
+  }
+  const model=hit&&b.used?hit.x:null;
+  const params=model?model.p.slice().sort((a,c)=>a.i-c.i).map(a=>{
+    const v=d.getFloat32(b.o+8+a.i*4,true);
+    const id=`prp${r}_${a.i}`;
+    if(a.w===1){
+      const lab=String(a.show||'Off/On').split('/');
+      return `<label class="pre-p pre-sw"><span>${esc(a.n)}</span><select id="${id}" onchange="preParam(${r},${a.i},+this.value)">${[0,1].map(k=>`<option value="${k}"${Math.round(v)===k?' selected':''}>${esc((lab[k]||'').trim()||(k?'On':'Off'))}</option>`).join('')}</select></label>`}
+    if(a.w===2){
+      const lab=String(a.show||'').split(',').map(s=>s.trim());
+      const n=Math.round(a.max-a.min)+1;
+      return `<label class="pre-p pre-sw"><span>${esc(a.n)}</span><select id="${id}" onchange="preParam(${r},${a.i},+this.value)">${Array.from({length:n},(_,k)=>a.min+k).map(k=>`<option value="${k}"${Math.round(v)===k?' selected':''}>${esc(lab[k-a.min]||String(k))}</option>`).join('')}</select></label>`}
+    return `<label class="pre-p"><span>${esc(a.n)}</span><input type="range" min="${a.min}" max="${a.max}" step="${a.step}" value="${v}" oninput="preParam(${r},${a.i},+this.value);this.nextElementSibling.textContent=preFmt(+this.value,${a.step})"><b>${preFmt(v,a.step)}</b></label>`;
+  }).join(''):'';
+  return `<div class="pre-blk${b.on?' on':''}" id="preb${r}">
+    <div class="row">
+      <label class="pre-on" title="Блок включён"><input type="checkbox"${b.on?' checked':''}${b.used?'':' disabled'} onchange="preToggle(${r},this.checked)"></label>
+      <b class="pre-ab">${PRE_AB[r]||r}</b><span class="meta">${esc(PRE_RU[r]||'')}</span>
+      <select class="pre-model" onchange="preModel(${r},+this.value)">${opts}</select>
+    </div>
+    ${model&&model.d?`<div class="hint pre-desc">${esc(model.d)}</div>`:''}
+    ${params?`<div class="pre-ps">${params}</div>`:''}
+  </div>`;
+}
+function preFmt(v,step){return step<1?(+v).toFixed(String(step).split('.')[1].length):String(Math.round(v))}
+
+function preParam(r,i,v){const p=preCurP();preDV(p).setFloat32(PR0+r*PRS+8+i*4,v,true);preTouch()}
+function preToggle(r,on){
+  const p=preCurP();preDV(p).setUint32(PR0+r*PRS,on?1:0,true);preTouch();
+  $('#preb'+r).classList.toggle('on',on); preDrawChain();
+  pmLiveCC(48+PRE_CC[r],on?127:0);
+}
+function preModel(r,fx){
+  const p=preCurP(),d=preDV(p),o=PR0+r*PRS;
+  d.setUint32(o+4,fx,true);
+  for(let i=0;i<15;i++) d.setFloat32(o+8+i*4,0,true);
+  const hit=PRE.byFx.get(fx);
+  if(fx===PRE_EMPTY&&r!==11){ d.setFloat32(o+8,100,true); d.setUint32(o,0,true); }
+  else { if(hit) hit.x.p.forEach(a=>d.setFloat32(o+8+a.i*4,a.def,true)); d.setUint32(o,1,true); }
+  preTouch(); preDraw();
+}
+function preMove(k,dir){
+  const p=preCurP(), j=k+dir;
+  if(j<0||j>11) return;
+  const a=p.b[0x78+k]; p.b[0x78+k]=p.b[0x78+j]; p.b[0x78+j]=a;
+  preTouch(); preDraw();
+}
+function preSetName(v){
+  const p=preCurP(); const s=v.replace(/[^\x20-\x7E]/g,'').slice(0,13);
+  if(s!==v) $('#prename').value=s;
+  for(let i=0;i<16;i++) p.b[0x2C+i]=i<s.length?s.charCodeAt(i):0;
+  preTouch();
+}
+function preSetIdx(v){const p=preCurP();p.b[4]=Math.max(1,Math.min(200,v|0))-1;preTouch()}
+function preSetBpm(v){preDV(preCurP()).setUint16(0x24,Math.max(40,Math.min(300,v|0)),true);preTouch()}
+function preSetVol(v){preDV(preCurP()).setUint16(0x26,v|0,true);$('#prevolv').textContent=v;preTouch();pmLiveCC(7,v|0)}
+function preSave(){
+  const p=preCurP(); preCrc(p.b);
+  const nm=(preGetName(p)||'preset').replace(/[\\/:*?"<>|]/g,'_');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([p.b],{type:'application/octet-stream'}));
+  a.download=String(p.b[4]+1).padStart(3,'0')+'-'+nm+'.prst';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  p.dirty=false; preList();
+}
+
+/* The pedal. Editor traffic is Suite's own protocol (tools/ht_sysex.py): only
+   request shapes that were captured going to a GP-150 are sent. Switching
+   patches, blocks and the patch volume uses the manual's MIDI CC list. */
+const PM={acc:null,out:null,inp:null,seq:1,parts:new Map(),wait:new Map(),slot:null,info:'',names:null};
+const PM_T=(()=>{const t=[];for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=c&0x80?((c<<1)^0x31)&0xFF:(c<<1)&0xFF;t.push(c)}return t})();
+const pmCrc=a=>{let c=0;for(const x of a)c=PM_T[c^x];return c};
+const pmP14=v=>[v&0x7F,(v>>7)&0x7F], pmP16=v=>[v&0xFF,(v>>8)&0xFF];
+const PM_READ={0x2000:[3,2,[]],0x1010:[3,1,[]],0x3011:[3,3,[0xFF,0xFF,0x01]]};
+function pmReadFrame(obj){
+  const [cmd,type,extra]=PM_READ[obj];
+  const body=[cmd,type,...pmP16(obj),...pmP16(obj),...pmP16(2),...extra];
+  const pkg=[1,pmCrc(body),...pmP16(body.length),...body];
+  PM.seq=(PM.seq%120)+1;
+  const env=[...pmP14(pkg.length),0,0,PM.seq,0];
+  pkg.forEach(x=>env.push(x>>4,x&15));
+  return [0xF0,0x7F,pmCrc(env)&0x7F,...env,0xF7];
+}
+function pmOnMsg(e){
+  const f=e.data;
+  if(f[0]!==0xF0||f[1]!==0x7F||f[f.length-1]!==0xF7||f.length<10) return;
+  const body=f.slice(3,-1);
+  if((pmCrc(body)&0x7F)!==f[2]) return;
+  const total=body[0]|(body[1]<<7), off=body[2]|(body[3]<<7), seq=body[4];
+  let pay=body.slice(6);
+  if(!total||!pay.length||!pay.every(x=>x<16)) return;
+  const data=new Uint8Array(pay.length>>1); for(let i=0;i<data.length;i++) data[i]=(pay[2*i]<<4)|pay[2*i+1];
+  let t=PM.parts.get(seq);
+  if(!t||off===0||t.buf.length!==total){t={buf:new Uint8Array(total),got:new Set(),seen:0};PM.parts.set(seq,t)}
+  const n=Math.min(data.length,total-off);
+  if(n>0&&!t.got.has(off)){t.buf.set(data.subarray(0,n),off);t.got.add(off);t.seen+=n}
+  if(t.seen>=total){
+    PM.parts.delete(seq);
+    const b=t.buf; if(b[0]!==1) return;
+    const len=b[2]|(b[3]<<8), pk=b.subarray(4,4+len);
+    if(pmCrc(pk)!==b[1]) return;
+    const dst=pk[2]|(pk[3]<<8), size=pk[6]|(pk[7]<<8);
+    const w=PM.wait.get(dst); if(w){PM.wait.delete(dst);w(pk.slice(8,8+size))}
+  }
+}
+function pmRead(obj,ms=4000){
+  return new Promise((ok,no)=>{
+    if(!PM.out) return no(new Error('педаль не подключена'));
+    const tm=setTimeout(()=>{PM.wait.delete(obj);no(new Error('педаль не ответила'))},ms);
+    PM.wait.set(obj,d=>{clearTimeout(tm);ok(d)});
+    PM.out.send(pmReadFrame(obj));
+  });
+}
+function pmState(t,ok){const s=$('#pmstate');s.textContent=t;s.classList.toggle('good',!!ok)}
+/* A GP-150 does not always enumerate as "GP-150": on many machines the USB-MIDI
+   port shows up under a generic name. So detection does not trust the name - it
+   tries the name-matched ports first, then every other port, probing each with
+   the editor's own version read. Whichever answers is the pedal. If none
+   answers but ports exist, it falls back to MIDI-CC control and lists exactly
+   what it saw, so a wrong port or an open Suite is obvious. */
+async function pmProbe(out,inp){
+  inp.onmidimessage=pmOnMsg; PM.out=out; PM.inp=inp;
+  try{
+    const d=await pmRead(0x2000,1400);
+    const s=String.fromCharCode(...d.filter(x=>x>=32&&x<127));
+    PM.info=(s.match(/V\d+\.\d+\.\d+/)||[''])[0];
+    return true;
+  }catch(e){ inp.onmidimessage=null; PM.out=PM.inp=null; return false; }
+}
+async function pmConnect(){
+  if(!navigator.requestMIDIAccess){
+    pmState('нет Web MIDI');
+    $('#pmhint').textContent='Этот браузер не умеет Web MIDI. Открой Studio в Chrome или Edge (в приложении MUZLO — там же встроенный Chrome). Safari и старые webview MIDI не дают.';
+    return;
+  }
+  try{ PM.acc=PM.acc||await navigator.requestMIDIAccess({sysex:true}); }
+  catch(e){pmState('нет доступа к MIDI');$('#pmhint').textContent='Браузер не дал доступ к MIDI: '+e.message.replace(/\.+$/,'')+'. Нажми на значок слева от адреса → разреши MIDI для этого сайта → нажми «Подключить» ещё раз.';return}
+  PM.acc.onstatechange=()=>{ if(PM.out&&PM.out.state==='disconnected'){PM.out=PM.inp=null;pmState('отключена');document.querySelector('.pm-live').hidden=true} };
+  const allOut=[...PM.acc.outputs.values()], allIn=[...PM.acc.inputs.values()];
+  const names=[...new Set([...allOut.map(o=>o.name),...allIn.map(i=>i.name)])];
+  if(!allOut.length){
+    pmState('портов нет');
+    $('#pmhint').textContent='Ни одного MIDI-порта. Проверь: кабель USB с данными (не только зарядка), педаль включена, Valeton Suite закрыт (он забирает порт себе). Видно устройств: '+(names.length?names.join(', '):'нет')+'.';
+    return;
+  }
+  const look=o=>/GP-?150|valeton|htfw/i.test(o.name);
+  // candidate out→in pairs: name-matched first, then same name, same index, then any
+  const outs=[...allOut].sort((a,b)=>(look(b)?1:0)-(look(a)?1:0));
+  pmState('ищу педаль…');
+  for(const out of outs){
+    const tries=[]; const seen=new Set();
+    const push=i=>{ if(i&&!seen.has(i.id)){seen.add(i.id);tries.push(i)} };
+    push(allIn.find(i=>i.name===out.name));
+    push(allIn[allOut.indexOf(out)]);
+    if(look(out)) allIn.filter(look).forEach(push);
+    allIn.forEach(push);
+    for(const inp of tries){
+      if(await pmProbe(out,inp)){
+        pmState('GP-150 '+PM.info,true);
+        $('#pmhint').textContent='Подключено: '+out.name+'. Редактор общается с педалью тем же протоколом, что и Valeton Suite. Пресеты можно читать и переключать.';
+        document.querySelector('.pm-live').hidden=false;
+        pmBankView();
+        return;
+      }
+    }
+  }
+  // ports exist but the editor protocol stayed silent - CC still works
+  PM.out=(outs.find(look)||outs[0]); PM.inp=null;
+  pmState('порт есть, редактор молчит',true);
+  $('#pmhint').textContent='MIDI-порт нашёлся ('+PM.out.name+'), но на запрос редактора педаль не ответила. Скорее всего открыт Valeton Suite — закрой его и нажми «Подключить» ещё раз. Переключение пресетов по MIDI работает и так. Видно устройств: '+names.join(', ')+'.';
+  document.querySelector('.pm-live').hidden=false;
+}
+function pmCC(cc,v){ if(PM.out) PM.out.send([0xB0,cc&0x7F,Math.max(0,Math.min(127,v|0))]) }
+function pmLiveCC(cc,v){
+  const p=preCurP();
+  if(!PM.out||!$('#pmlive').checked||!p||PM.slot==null||PM.slot!==p.b[4]) return;
+  pmCC(cc,v);
+}
+function pmSelect(n){
+  n=Math.max(1,Math.min(200,(n||+$('#pmslot').value)|0));
+  $('#pmslot').value=n;
+  if(!PM.out) return;
+  const z=n-1;
+  pmCC(0,z<128?0:1);
+  PM.out.send([0xC0,z<128?z:z-128]);
+  PM.slot=z;
+  pmMarkSlot(n);
+}
+function pmMarkSlot(n){
+  const size=Math.max(1,+($('#pmbanksize')||{}).value||3);
+  document.querySelectorAll('.pm-name,.pm-slot').forEach(e=>e.classList.toggle('on',+e.dataset.n===n));
+  document.querySelectorAll('.pm-bank').forEach((e,b)=>e.classList.toggle('on',Math.floor((n-1)/size)===b));
+}
+async function pmReadCurrent(){
+  try{
+    const d=await pmRead(0x3011,6000);
+    if(d.length!==1124) throw new Error('пришло '+d.length+' байт вместо 1124');
+    const b=new Uint8Array(1128); b.set([0x11,0x30,0x64,0x04]); b.set(d,4);
+    const p=preParse(b.buffer,'педаль'); p.pedal=true;
+    PM.slot=p.b[4]; $('#pmslot').value=p.b[4]+1;
+    PRE.files.push(p); PRE.cur=PRE.files.length-1; preList(); preDraw();
+    log('✓ прочитан пресет '+(p.b[4]+1)+' «'+esc(preGetName(p))+'» с педали');
+  }catch(e){ log('✗ чтение пресета: '+e.message,'e'); }
+}
+async function pmReadAllNames(){
+  const d=await pmRead(0x1010,6000);
+  // 200 records of 20 bytes at the end of the object, the name first
+  const rec=d.length>=4000?d.subarray(d.length-4000):d, names=[];
+  for(let i=0;i+20<=rec.length;i+=20){let s='';for(let k=0;k<16&&rec[i+k];k++)s+=String.fromCharCode(rec[i+k]);names.push(s)}
+  const ok=names.filter(s=>/^[\x20-\x7E]+$/.test(s)).length;
+  if(ok<names.length*0.6) throw new Error('не удалось разобрать список');
+  PM.names=names;
+  return names;
+}
+async function pmReadNames(){
+  try{
+    const names=PM.names||await pmReadAllNames();
+    $('#pmbanks').innerHTML='';
+    $('#pmnames').innerHTML=names.map((s,i)=>`<span class="pm-name${PM.slot===i?' on':''}" data-n="${i+1}" onclick="pmSelect(${i+1})"><i>${String(i+1).padStart(3,'0')}</i>${esc(s)}</span>`).join('');
+  }catch(e){ log('✗ список пресетов: '+e.message,'e'); }
+}
+/* The 200 presets grouped into banks the way the footswitch patch groups them,
+   so what you see here matches the pedal: bank N holds `size` consecutive
+   presets. Click a preset to switch to it live. Reordering (moving a preset
+   into another bank) needs writing presets back to the pedal, which Suite's
+   own write protocol has not been captured for yet - so this view reads and
+   switches, it does not rewrite slots. */
+async function pmBankView(){
+  if(!PM.out||!PM.inp){ log('чтение банков: нужен ответ редактора (закрой Valeton Suite и подключись заново)','e'); return; }
+  let names;
+  try{ names=PM.names||await pmReadAllNames(); }
+  catch(e){ log('✗ банки: '+e.message,'e'); return; }
+  const size=Math.max(1,Math.min(50,+$('#pmbanksize').value||3));
+  const nb=Math.ceil(names.length/size);
+  const cur=PM.slot;
+  let html='';
+  for(let b=0;b<nb;b++){
+    const inThis=cur!=null&&Math.floor(cur/size)===b;
+    html+='<div class="pm-bank'+(inThis?' on':'')+'"><div class="pm-bank-h">БАНК '+(b+1)+'</div><div class="pm-bank-row">';
+    for(let k=0;k<size;k++){
+      const i=b*size+k; if(i>=names.length) break;
+      const slot='ABCDEFGH'[k]||String(k+1);
+      html+=`<span class="pm-slot${cur===i?' on':''}" data-n="${i+1}" onclick="pmSelect(${i+1})">`+
+            `<b>${slot}</b><i>${String(i+1).padStart(3,'0')}</i><span class="pm-slot-nm">${esc(names[i]||'—')}</span></span>`;
+    }
+    html+='</div></div>';
+  }
+  $('#pmnames').innerHTML='';
+  $('#pmbanks').innerHTML=html;
+}
 </script>

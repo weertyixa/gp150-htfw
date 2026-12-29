@@ -1,16 +1,30 @@
 # never commit vendor firmware or anything derived from it
 *.bin
 *.zip
+*.snap
+*.bak-*
+firmware/
 unp*/
 refs/
 work/
 gfx/
+screenshots/
+recordings/
+presets/
 __pycache__/
 *.pyc
 studio/__pycache__/
+emu/__pycache__/
+emu/audio/__pycache__/
+emu/dsp/__pycache__/
 
 # fonts people add to Studio are theirs, not ours
 studio/fonts/
+
+# miniLZO intermediate build artifacts (keep compiled minilzo.dll)
+tools/minilzo/*.obj
+tools/minilzo/*.lib
+tools/minilzo/*.exp
 
 # the spy is built, not committed; and the vendor library is never copied here
 tools/spy/*.dll

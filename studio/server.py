@@ -20,6 +20,7 @@ import os
 import struct
 import sys
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -39,7 +40,17 @@ import gfx_index                            # noqa: E402
 import gif_tool                             # noqa: E402
 import gp150                                # noqa: E402
 
-PORT = 8765
+PORT = int(os.environ.get('STUDIO_PORT', '8765'))
+
+# Вкладка MUZLO. Тот же Studio работает на сервере сервиса: у каждого
+# пользователя свой процесс и своя папка (STUDIO_DATA), а всё, что приходит
+# снаружи как путь, сводится к имени файла внутри этой папки. Локальный запуск
+# (python server.py fw.bin) этих переменных не видит и работает как раньше.
+WEB = os.environ.get('STUDIO_WEB') == '1'
+DATA = os.environ.get('STUDIO_DATA') or HERE
+WORK = os.path.join(DATA, 'files')          # загруженные прошивки, капчи, сборки
+SHARED_FONTS = os.environ.get('STUDIO_FONTS')
+SUITE_DIR = os.environ.get('VALETON_SUITE_DIR')
 
 # Valeton Suite ships its artwork as ordinary PNGs. They are the same images the
 # firmware carries, at much higher resolution, so they make the natural source
@@ -52,9 +63,55 @@ SUITE_ASSETS = [
     os.path.join(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)'),
                  'Valeton Suite', _SUITE_TAIL),
 ]
+if SUITE_DIR:
+    SUITE_ASSETS.insert(0, os.path.join(SUITE_DIR, 'data', 'flutter_assets',
+                                        'assets', 'image'))
 
 
-FONT_DIR = os.path.join(HERE, 'fonts')
+FONT_DIR = os.path.join(DATA, 'fonts')
+
+
+def in_work(p, must_exist=True):
+    """В веб-режиме путь с той стороны — это только имя файла в папке
+    пользователя: ни каталогов, ни чужих файлов сервера."""
+    if not WEB:
+        return p
+    name = os.path.basename((p or '').replace('\\', '/')).strip()
+    if not name or name.startswith('.'):
+        raise ValueError('нет такого файла')
+    full = os.path.join(WORK, name)
+    if must_exist and not os.path.isfile(full):
+        raise ValueError('нет такого файла: %s' % name)
+    return full
+
+
+def font_ok(p):
+    """Шрифт в веб-режиме — только из списка вкладки, не произвольный путь."""
+    if not WEB or not p:
+        return p
+    for f in fonts_available():
+        if f['path'] == p:
+            return p
+    raise ValueError('этого шрифта нет в списке')
+
+
+def seed_data():
+    """Первый запуск пользователя: его папка получает фото экранов, подписи и
+    шрифты, которые лежат рядом со Studio, — дальше они уже его собственные."""
+    import shutil
+    for d in (DATA, WORK, FONT_DIR, os.path.join(DATA, 'photos')):
+        os.makedirs(d, exist_ok=True)
+    for sub in ('photos', 'fonts'):
+        src = os.path.join(HERE, sub)
+        if not os.path.isdir(src):
+            continue
+        for f in os.listdir(src):
+            dst = os.path.join(DATA, sub, f)
+            if not os.path.exists(dst):
+                shutil.copy(os.path.join(src, f), dst)
+    cap = os.path.join(DATA, 'captions.json')
+    if not os.path.exists(cap) and os.path.isfile(os.path.join(HERE, 'captions.json')):
+        shutil.copy(os.path.join(HERE, 'captions.json'), cap)
 
 
 LAYOUT = {'obj': None, 'stamp': None}
@@ -78,22 +135,7 @@ def layout():
     return LAYOUT['obj']
 
 
-# What each screen id is, read off the GP-200 project's registry, which
-# registers the same ids with the same gaps. Only 0x04 is confirmed here - its
-# widgets lay out as a header, a body, a footer and three tabs, which is the
-# global settings page - so the rest are labelled as the family's names and not
-# as fact.
-SCREEN_NAMES = {
-    0x00: 'заставка', 0x01: 'главный', 0x02: 'меню правки',
-    0x03: 'цепочка', 0x04: 'глобальные настройки', 0x05: 'футсвитчи',
-    0x06: 'сохранение', 0x07: 'драм-машина', 0x09: 'тюнер',
-    0x0A: 'лупер', 0x0B: 'глобальный EQ', 0x0C: 'CTRL', 0x0D: 'EXP',
-    0x0E: 'калибровка EXP', 0x0F: 'сброс к заводским', 0x10: 'выбор банка',
-    0x11: 'перегрузка', 0x12: 'MIDI', 0x13: 'заводской тест', 0x14: 'лог',
-}
-
-
-PHOTOS = os.path.join(HERE, 'photos')
+PHOTOS = os.path.join(DATA, 'photos')
 
 
 def photo_path(which):
@@ -130,7 +172,23 @@ def photo_render(which, scale):
     return im.crop(box).resize((320 * scale, 240 * scale), Image.LANCZOS)
 
 
-SCREENS = {'stamp': None, 'roles': None, 'images': None}
+SCREENS = {'stamp': None, 'ctx': None}
+
+
+def screen_ctx():
+    """What every screen of this image shares - the constructor, the picture
+    and text setters, the style stubs - worked out once per image.
+
+    Building it traces all fifteen handlers, and `/api/layout` used to build
+    it afresh for each of the fifteen screens it counts: a few seconds per
+    request. Immediate edits change no addresses, so one per generation
+    serves; `layout()` refreshes the code it reads."""
+    import lv_screen
+    L = layout()
+    if SCREENS['ctx'] is None or SCREENS['stamp'] != PROJECT.generation:
+        SCREENS['ctx'] = lv_screen.Context(L)
+        SCREENS['stamp'] = PROJECT.generation
+    return SCREENS['ctx']
 
 
 def screen_of(which):
@@ -141,13 +199,411 @@ def screen_of(which):
     a screen that delegates everything to helpers still gets read properly.
     """
     import lv_screen
-    L = layout()
-    if SCREENS['stamp'] != PROJECT.generation:
-        SCREENS['images'] = lv_screen.index_images(L.img)
-        SCREENS['roles'] = lv_screen.discover(L, SCREENS['images'])
-        SCREENS['stamp'] = PROJECT.generation
-    return lv_screen.Screen(L, which, SCREENS['images'],
-                            roles=SCREENS['roles'])
+    return lv_screen.Screen(layout(), which, ctx=screen_ctx())
+
+
+# The screens as the device draws them: the firmware's own interface run in
+# an emulator (tools/lv_emu.py). Each shot is a few tenths of a second, so
+# they are kept - keyed by the bytes they were drawn from, because an edit
+# anywhere in the payload (a picture, a font, a string) can show on screen.
+EMU = {'stamp': None, 'sym': None, 'error': None,
+       'shots': None, 'lock': threading.Lock()}
+EMU_KEEP = 24
+
+# What each screen is, read off the frames the emulator draws - the titles
+# are the device's own where it has one.
+SCREEN_NAMES = {
+    0x00: 'заставка', 0x01: 'исполнение (патч и футсвитчи)',
+    0x02: 'главный: цепочка, P-VOL, BPM', 0x03: 'Preset Settings',
+    0x04: 'EXP Settings', 0x05: 'Manage effect chain',
+    0x06: 'Global Settings', 0x08: 'Save', 0x09: 'Drum', 0x0A: 'Tuner',
+    0x0B: 'Looper', 0x0C: 'Global EQ', 0x0E: 'EXP 1: калибровка',
+    0x0F: 'Factory Reset', 0x12: 'Test Mode',
+}
+
+
+def emu_symbols():
+    """The addresses the emulation needs, or None with EMU['error'] set."""
+    import collections
+    if EMU['stamp'] != PROJECT.generation:
+        EMU['sym'], EMU['error'] = None, None
+        EMU['shots'] = collections.OrderedDict()
+        try:
+            import lv_emu
+            L = layout()
+            EMU['sym'] = lv_emu.Symbols(L.img, L=L, ctx=screen_ctx())
+        except Exception as e:                            # noqa: BLE001
+            EMU['error'] = str(e)
+        EMU['stamp'] = PROJECT.generation
+    return EMU['sym']
+
+
+def _png_url(im):
+    buf = io.BytesIO()
+    im.save(buf, 'PNG')
+    return 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
+
+
+def _imm_kind(img, at):
+    """How the instruction at `at` spells its constant, so the page can say
+    what fits before it asks: MOVS 0..255, MOVW 0..65535, MOV.W and MVN
+    whatever ThumbExpandImm makes."""
+    import lv_emu
+    import thumb_imm
+    try:
+        o = lv_emu.code_off(img, at)
+    except ValueError:
+        return None
+    b = bytes(img.body[o:o + 4])
+    r = thumb_imm.read_imm(b, 0)
+    if r is None:
+        return None
+    if r[2] == 2:
+        return 'movs'
+    w = struct.unpack_from('<H', b, 0)[0]
+    if (w & 0xFBF0) == 0xF240:
+        return 'movw'
+    if (w & 0xFBEF) == 0xF06F:
+        return 'mvn'
+    return 'mov.w'
+
+
+def shot_json(sh, img):
+    """A shot as the Layout tab wants it: the frame, and every widget with its
+    box, its own layers and the constants that place it.
+
+    `consts` lists each immediate once with every (widget, coordinate) it
+    feeds, because one `movs` often places several widgets - a row of tiles
+    made by one helper, or x and y both zero from the same register."""
+    import lv_screen
+    images = lv_screen.index_images(img)
+    slots = {d['hdr']: k for k, d in enumerate(PROJECT.images)}
+    consts = {}
+    widgets = []
+    for o in sh.objs:
+        geo = {}
+        for prop, g in o['geo'].items():
+            geo[prop] = {'v': g['v'], 'at': g['at'], 'shared': g['shared']}
+            if g['at'] is not None:
+                c = consts.setdefault(str(g['at']), {
+                    'at': g['at'], 'v': g['v'], 'uses': [],
+                    'enc': _imm_kind(img, g['at'])})
+                c['uses'].append([o['i'], prop])
+        blob = images.get(o['img']) if o['img'] else None
+        widgets.append({
+            'i': o['i'], 'parent': o['parent'], 'depth': o['depth'],
+            'layer': o['layer'], 'kind': o['kind'], 'cls': o['cls'],
+            'key': ('o%d' % o['order']) if o['order'] is not None
+                   else ('%s%d' % (o['layer'], o['i'])),
+            'x1': o['x1'], 'y1': o['y1'], 'x2': o['x2'], 'y2': o['y2'],
+            'hidden': o['hidden'], 'text': o['text'],
+            'img': o['img'], 'slot': slots.get(blob.hdr) if blob else None,
+            'box': o['box'], 'png': _png_url(o['png']) if o['png'] else None,
+            'post_box': o['post_box'],
+            'post_png': _png_url(o['post_png']) if o['post_png'] else None,
+            'geo': geo, 'layered': o['layered'],
+            'site': ('0x%X' % o['chain'][1]) if len(o['chain']) > 1 else None,
+        })
+    return {'ok': True, 'screen': sh.screen, 'name': SCREEN_NAMES.get(sh.screen, ''),
+            'frame': _png_url(sh.image(1)), 'widgets': widgets, 'consts': consts,
+            'timing': sh.timing, 'errors': sh.errors}
+
+
+def emu_shot(screen, edits=()):
+    """One screen drawn by the firmware, optionally with immediates changed
+    in a copy first - the project itself is not touched. Edits that do not
+    fit their instruction are reported and left out."""
+    import zlib
+    import lv_emu
+    import lv_font
+    import thumb_imm
+    sym = emu_symbols()
+    if sym is None:
+        return {'ok': False, 'error': EMU['error'] or 'no firmware open'}
+    img = lv_font.Image(fw=PROJECT.fw, body=PROJECT.body)
+    good, rejected = [], []
+    for at, val in edits:
+        try:
+            o = lv_emu.code_off(img, at)
+            thumb_imm.encode_imm(bytearray(img.body[o:o + 4]), 0, val)
+            good.append((at, val))
+        except Exception as e:                            # noqa: BLE001
+            rejected.append({'at': at, 'value': val, 'why': str(e)})
+    key = (zlib.crc32(PROJECT.body), screen, tuple(sorted(good)))
+    with EMU['lock']:
+        shots = EMU['shots']
+        if key in shots:
+            shots.move_to_end(key)
+            out = shots[key]
+        else:
+            if good:
+                img = lv_emu.apply_edits(img, good)
+            out = shot_json(lv_emu.Shot(img, sym, screen), img)
+            shots[key] = out
+            while len(shots) > EMU_KEEP:
+                shots.popitem(last=False)
+    out = dict(out)
+    out['rejected'] = rejected
+    out['edits'] = [[a, v] for a, v in good]
+    return out
+
+
+EMU_ADDRS = {'stamp': None, 'v': None}
+
+
+def emu_addrs():
+    """The LVGL entry points a picture injection needs - the image constructor,
+    its source setter, the position setter - and the image class, all found in
+    the running interface once per image."""
+    import lv_emu
+    import lv_font
+    sym = emu_symbols()
+    if sym is None:
+        return None
+    if EMU_ADDRS['stamp'] != PROJECT.generation:
+        img = lv_font.Image(fw=PROJECT.fw, body=PROJECT.body)
+        s = lv_emu.Session(img, sym)
+        s.open(sym.ids[0] if 2 not in sym.ids else 2)
+        cls = None
+        for o, p, d, l in s.tree():
+            if s.u32(o + lv_emu.O_EXT) in lv_emu._image_index(img):
+                cls = s.u32(o + lv_emu.O_CLASS)
+                break
+        creators = {v: k for k, v in sym.creators.items()}
+        EMU_ADDRS['v'] = None
+        if cls in creators:
+            EMU_ADDRS['v'] = {'img_create': creators[cls], 'img_class': cls,
+                              'set_src': screen_ctx().set_img, 'set_pos': sym.pos}
+        EMU_ADDRS['stamp'] = PROJECT.generation
+    return EMU_ADDRS['v']
+
+
+def _pil(dataurl):
+    raw = base64.b64decode((dataurl or '').split(',')[-1])
+    return Image.open(io.BytesIO(raw)).convert('RGBA')
+
+
+# The pedal, live: one firmware session kept booted so its buttons can be
+# pressed and its screen watched, the way the device runs. It runs whatever
+# firmware is open - so a banks build really banks when its footswitches are
+# tapped. The session holds Unicorn state and is not re-entrant, so every use
+# is under one lock. Time only moves when we move it, so a press first advances
+# the firmware clock by the real seconds since the last touch: that is what
+# lets a quick double tap read as a double tap and a lone tap settle after its
+# window, on the user's own timing.
+DEV = {'stamp': None, 's': None, 'error': None, 'current': None,
+       'wall': None, 'banks': None, 'lock': threading.Lock()}
+
+
+def _dev_session():
+    import lv_emu
+    import lv_font
+    if DEV['stamp'] != PROJECT.generation:
+        DEV['s'], DEV['error'], DEV['current'], DEV['banks'] = None, None, None, None
+        DEV['stamp'] = PROJECT.generation
+        if PROJECT.fw is None:                     # nothing to run yet - say so plainly
+            DEV['error'] = 'сначала откройте прошивку'
+            return None
+        sym = emu_symbols()
+        try:
+            if sym is None:
+                raise RuntimeError(EMU['error'] or 'no firmware open')
+            img = lv_font.Image(fw=PROJECT.fw, body=PROJECT.body)
+            s = lv_emu.Session(img, sym)
+            try:                                   # the live preset variable, for the read-out;
+                import lv_bank                     # this drives the session, so do it first
+                DEV['current'] = lv_bank.current_var(img, sym, s)
+                if lv_bank.installed(img) is not None:   # remember the bank layout, to show it
+                    p = lv_bank.pool(img)
+                    DEV['banks'] = (p['k_banks'], p['k_size'])
+            except Exception:                      # noqa: BLE001
+                DEV['current'] = None
+            s.open(0x01)                           # then land clean on the performance screen
+            s.draw()
+            DEV['s'] = s
+            DEV['wall'] = time.time()
+        except Exception as e:                     # noqa: BLE001
+            DEV['error'] = str(e)
+    return DEV['s']
+
+
+def _dev_realtime(cap=4.0):
+    """Move the firmware clock forward by the real seconds gone by since the
+    last touch (capped, so a session left overnight does not run for hours)."""
+    s = DEV['s']
+    now = time.time()
+    dt = min(cap, max(0.0, now - (DEV['wall'] or now)))
+    DEV['wall'] = now
+    ms = int(dt * 1000)
+    if ms:
+        s.advance(ms)
+
+
+def _dev_readout(s):
+    import lv_emu
+    preset = None
+    if DEV['current'] is not None:
+        try:
+            preset = struct.unpack('<H', s.mu.mem_read(DEV['current'], 2))[0] + 1
+        except Exception:                          # noqa: BLE001
+            preset = None
+    if preset is None:                             # fall back to the 3-digit label on screen
+        for o, *_ in s.tree():
+            t = s.cstr(s.u32(o + lv_emu.O_EXT))
+            if t and t.isdigit() and len(t) == 3:
+                preset = int(t)
+                break
+    out = {'ok': True, 'screen': s.screen(), 'name': SCREEN_NAMES.get(s.screen(), ''),
+           'preset': preset, 'frame': _png_url(lv_emu.frame_image(bytes(s.fb)))}
+    # with banks installed, translate the global preset into bank + slot, since
+    # the firmware's own screen only shows the number
+    if DEV['banks'] is not None and preset is not None:
+        nbanks, size = DEV['banks']
+        idx = preset - 1
+        out['banks'], out['size'] = nbanks, size
+        if 0 <= idx < nbanks * size:
+            out['bank'] = idx // size + 1
+            out['slot'] = 'ABCDEFGH'[idx % size]
+    return out
+
+
+def bank_build(banks, size, window):
+    """Build a copy of the open firmware with footswitch banks, checked in the
+    emulator, and save it next to the others for download. The open project is
+    not changed - the banks file is a separate .bin the user flashes."""
+    import lv_bank
+    import lv_font
+    import lv_inject
+    sym = emu_symbols()
+    if sym is None:
+        return {'ok': False, 'error': EMU['error'] or 'no firmware open'}
+    img = lv_font.Image(fw=PROJECT.fw, body=PROJECT.body)
+    try:
+        p = lv_bank.plan(img, sym, banks=int(banks), size=int(size), window=int(window))
+    except Exception as e:                             # noqa: BLE001
+        return {'ok': False, 'error': str(e)}
+    if not p['ok']:
+        bad = [t for t in p['test'] if not t['ok']]
+        return {'ok': False, 'error': 'эмулятор не подтвердил патч',
+                'report': lv_bank.report(p), 'bad': bad[:3]}
+    base = os.path.splitext(os.path.basename(PROJECT.path or 'firmware.bin'))[0]
+    name = '%s-banks-%dx%d.bin' % (base, banks, size)
+    os.makedirs(WORK, exist_ok=True)
+    lv_inject.apply(img, p['writes']).save(os.path.join(WORK, name))
+    return {'ok': True, 'name': name, 'addr': '0x%08X' % p['addr'],
+            'banks': banks, 'size': size, 'window': window,
+            'presses': sum(1 for t in p['test'] if t['do'] not in ('errors', 'screens')),
+            'report': lv_bank.report(p)}
+
+
+def dev_reset():
+    """Reboot the live session on the current firmware and show its first
+    screen. Called when the emulator opens, or to start over."""
+    with DEV['lock']:
+        DEV['stamp'] = None
+        s = _dev_session()
+        if s is None:
+            return {'ok': False, 'error': DEV['error'] or 'no firmware open'}
+        return _dev_readout(s)
+
+
+def dev_frame(advance=True):
+    """The screen as it stands now, after letting real time pass so timers and
+    the double-tap window move on. The emulator polls this after a press."""
+    with DEV['lock']:
+        s = _dev_session()
+        if s is None:
+            return {'ok': False, 'error': DEV['error'] or 'no firmware open'}
+        if advance:
+            _dev_realtime()
+            s.draw()
+        return _dev_readout(s)
+
+
+def dev_press(key, actions=(1, 3)):
+    """Press one of the pedal's keys - a footswitch or a panel button - as the
+    scanner would: the real time since the last touch first, then the down and
+    click the key sends, then a moment to let the handler run and redraw."""
+    with DEV['lock']:
+        s = _dev_session()
+        if s is None:
+            return {'ok': False, 'error': DEV['error'] or 'no firmware open'}
+        _dev_realtime()
+        s.errors = []
+        for a in actions:
+            s.post(2, int(key), int(a))
+            s.turn()
+        s.advance(40)                              # a couple of periodic turns to catch the redraw
+        s.draw()
+        out = _dev_readout(s)
+        out['errors'] = list(s.errors)
+        return out
+
+
+EMBED = {'plans': {}}            # token -> writes, kept until committed or dropped
+
+
+def embed_plan(screen, mode, pics):
+    """Work out the byte edits that put the user's pictures into the firmware -
+    a slot replaced, or new widgets added - draw the result in the emulator,
+    and stash the edits under a token the commit refers to. The project is not
+    touched until commit."""
+    import uuid
+    import lv_emu
+    import lv_font
+    import lv_inject
+    sym = emu_symbols()
+    if sym is None:
+        return {'ok': False, 'error': EMU['error'] or 'no firmware open'}
+    img = lv_font.Image(fw=PROJECT.fw, body=PROJECT.body)
+    try:
+        if mode == 'slot':
+            p = pics[0]
+            plan = lv_inject.plan_slot(img, int(p['slot']), _pil(p['data']),
+                                       p.get('w'), p.get('h'))
+            info = {'w': plan['w'], 'h': plan['h'], 'budget': plan['budget'],
+                    'orig': plan['orig']}
+            writes = plan['writes']
+        else:
+            ad = emu_addrs()
+            if ad is None:
+                return {'ok': False, 'error': 'this screen has no image class to build on'}
+            s = lv_emu.Session(img, sym)
+            s.open(screen)
+            h0 = lv_inject.current_h0(img, sym, s, screen)
+            link = s.u32(sym.table + screen * 0xC)
+            entries = [(_pil(p['data']), int(p['x']), int(p['y']),
+                        int(p.get('w') or 0), int(p.get('h') or 0)) for p in pics]
+            plan = lv_inject.plan_new(img, sym, screen, entries, ad['img_create'],
+                                      ad['set_src'], ad['set_pos'], h0, link_ptr=link)
+            info = {'stub': '0x%X' % plan['stub_addr'], 'count': len(entries)}
+            writes = plan['writes']
+    except Exception as e:                                # noqa: BLE001
+        return {'ok': False, 'error': str(e)}
+    img2 = lv_inject.apply(img, writes)
+    sh = lv_emu.Shot(img2, sym, screen)
+    token = uuid.uuid4().hex
+    EMBED['plans'][token] = writes
+    if len(EMBED['plans']) > 8:
+        EMBED['plans'].pop(next(iter(EMBED['plans'])))
+    out = shot_json(sh, img2)
+    out['token'] = token
+    out['embed'] = info
+    out['bytes'] = sum(len(b) for _o, b in writes)
+    return out
+
+
+def embed_commit(token):
+    """Write a previewed injection into the project for good."""
+    writes = EMBED['plans'].pop(token, None)
+    if writes is None:
+        return {'ok': False, 'error': 'this preview has expired - build it again'}
+    body = PROJECT.body
+    for off, data in writes:
+        body[off:off + len(data)] = data
+    PROJECT.generation += 1
+    PROJECT.edits += 1
+    return {'ok': True, 'edits': PROJECT.edits, 'bytes': sum(len(b) for _o, b in writes)}
 
 
 def layout_value(L, addr):
@@ -212,7 +668,7 @@ def sysfonts():
     return img, out
 
 
-CAPTIONS = os.path.join(HERE, 'captions.json')
+CAPTIONS = os.path.join(DATA, 'captions.json')
 
 
 def read_captions():
@@ -237,17 +693,27 @@ def write_captions(d):
 def fonts_available():
     """Fonts to draw with: whatever has been uploaded into studio/fonts, then
     what Windows already has. Nothing is copied out of the system directory -
-    the file is opened where it lies."""
+    the file is opened where it lies. On the MUZLO server the system list is
+    the server's own fonts, plus the typefaces MUZLO itself is set in."""
     out = []
-    for d, tag in ((FONT_DIR, 'yours'),
-                   (os.path.join(os.environ.get('WINDIR', r'C:\Windows'),
-                                 'Fonts'), 'system')):
+    dirs = [(FONT_DIR, 'yours')]
+    if SHARED_FONTS:
+        dirs.append((SHARED_FONTS, 'muzlo'))
+    if os.name == 'nt':
+        dirs.append((os.path.join(os.environ.get('WINDIR', r'C:\Windows'),
+                                  'Fonts'), 'system'))
+    else:
+        dirs.append(('/usr/share/fonts', 'system'))
+    for d, tag in dirs:
         if not os.path.isdir(d):
             continue
-        for f in sorted(os.listdir(d)):
-            if f.lower().endswith(('.ttf', '.otf')):
-                out.append({'name': os.path.splitext(f)[0], 'file': f,
-                            'path': os.path.join(d, f), 'where': tag})
+        # the Linux font tree is nested one folder per family
+        walk = os.walk(d) if tag == 'system' and os.name != 'nt' else [(d, [], os.listdir(d))]
+        for root, _sub, files in walk:
+            for f in sorted(files):
+                if f.lower().endswith(('.ttf', '.otf')):
+                    out.append({'name': os.path.splitext(f)[0], 'file': f,
+                                'path': os.path.join(root, f), 'where': tag})
     return out
 
 
@@ -266,6 +732,63 @@ def assets_root():
         if os.path.isdir(p):
             return p
     return None
+
+
+_CATALOG = None
+
+
+def preset_catalog():
+    """Suite's own GP-150 effect list (assets/data/module150_data.json), cut down
+    to what the preset editor draws: per block the models, per model the
+    parameters with their range and how to show them. Read from the install,
+    never shipped with this tool."""
+    global _CATALOG
+    if _CATALOG is not None:
+        return _CATALOG
+    root = assets_root()
+    src = os.path.join(os.path.dirname(root), 'data', 'module150_data.json') if root else None
+    if not src or not os.path.isfile(src):
+        return {'error': 'нет каталога эффектов: не найден Valeton Suite (module150_data.json)'}
+    raw = json.load(open(src, encoding='utf-8'))
+
+    def num(v, d=0.0):
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return d
+
+    mods = []
+    for m in raw.get('modules', []):
+        models = []
+        for e in m.get('module', []):
+            params = []
+            for a in e.get('alg', []):
+                show = (a.get('show') or [{}])[0].get('showValue') or a.get('valueRange') or ''
+                params.append({'n': a.get('name', ''), 'i': int(num(a.get('algId'))),
+                               'min': num(a.get('min')), 'max': num(a.get('max'), 100),
+                               'step': num(a.get('step'), 1) or 1, 'def': num(a.get('defaultValue')),
+                               'w': int(num(a.get('widgetType'))), 'show': show})
+            models.append({'fx': e.get('fxid'), 't': e.get('fxtitle', ''), 'type': e.get('type', ''),
+                           'origin': e.get('origin', ''), 'd': (e.get('summaryEn') or '').strip(),
+                           'p': params})
+        mods.append({'name': m.get('name'), 'id': m.get('moduleId'), 'models': models})
+    _CATALOG = {'modules': mods}
+    return _CATALOG
+
+
+def in_assets(rel):
+    """A path inside Suite's artwork and nowhere else. Stripping '..' was not
+    enough: '....//' collapses back into '//', and os.path.join() with an
+    absolute tail throws the root away - so the result is resolved and must
+    still sit under the root."""
+    root = assets_root()
+    if not root:
+        raise ValueError('Valeton Suite artwork not found')
+    base = os.path.realpath(root)
+    full = os.path.realpath(os.path.join(base, (rel or '').replace(chr(92), '/').lstrip('/')))
+    if full != base and not full.startswith(base + os.sep):
+        raise ValueError('outside the artwork folder')
+    return full
 
 
 # --------------------------------------------------------------------------
@@ -324,7 +847,7 @@ class Project(object):
     def summary(self):
         f = self.fw
         return {
-            'path': self.path,
+            'path': os.path.basename(self.path) if WEB else self.path,
             'model': f.model,
             'version': 'V%d.%d.%d' % f.ver,
             'packed': bool(f.packed),
@@ -847,6 +1370,7 @@ class Project(object):
         from PIL import ImageDraw, ImageFont
         if not path:
             return ImageFont.load_default()
+        path = font_ok(path)
         if size:
             return ImageFont.truetype(path, size)
         # "as large as fits": grow until the text stops fitting the slot
@@ -1622,8 +2146,29 @@ class Handler(BaseHTTPRequestHandler):
                 d = PROJECT.summary()
                 d['loaded'] = True
                 return self._json(d)
+            if u.path == '/api/env':
+                # pid: MUZLO checks it is talking to the process it started
+                # and not to someone else's that still holds the port
+                return self._json({'web': WEB, 'pid': os.getpid()})
+            if u.path == '/api/presets/catalog':
+                return self._json(preset_catalog())
             if u.path == '/api/open':
-                return self._json(PROJECT.load(q['path'][0]))
+                return self._json(PROJECT.load(in_work(q['path'][0])))
+            if u.path == '/api/download':
+                # собранная прошивка или обученная капча уходят браузеру файлом
+                full = in_work(q.get('name', [''])[0])
+                name = os.path.basename(full)
+                body = open(full, 'rb').read()
+                from urllib.parse import quote
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/octet-stream')
+                self.send_header('Content-Length', str(len(body)))
+                self.send_header('Content-Disposition',
+                                 "attachment; filename*=UTF-8''%s" % quote(name))
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if u.path == '/api/image':
                 off = int(q['off'][0], 0)
                 w = int(q['w'][0]); h = int(q['h'][0])
@@ -1719,6 +2264,24 @@ class Handler(BaseHTTPRequestHandler):
                                    'set_pos': L.pos, 'set_size': L.size})
             if u.path == '/api/layout_screen':
                 return self._json(layout_screen(int(q.get('screen', ['0'])[0])))
+            if u.path == '/api/emu_screens':
+                sym = emu_symbols()
+                if sym is None:
+                    # not an error the page should shout about: it falls
+                    # back to the static reading and says why
+                    return self._json({'ok': False, 'why': EMU['error']})
+                return self._json({'ok': True, 'screens': [
+                    {'id': sid, 'index': k, 'name': SCREEN_NAMES.get(sid, '')}
+                    for k, sid in enumerate(sym.ids)]})
+            if u.path == '/api/emu_screen':
+                return self._json(emu_shot(int(q.get('screen', ['2'])[0], 0)))
+            if u.path in ('/pedal', '/pedal.html'):
+                p = os.path.join(HERE, 'pedal.html')
+                return self._send(200, open(p, 'rb').read(), 'text/html; charset=utf-8')
+            if u.path == '/api/dev_reset':
+                return self._json(dev_reset())
+            if u.path == '/api/dev_frame':
+                return self._json(dev_frame())
             if u.path == '/api/screen_photos':
                 have = {}
                 if os.path.isdir(PHOTOS):
@@ -1726,7 +2289,7 @@ class Handler(BaseHTTPRequestHandler):
                         if f.startswith('screen_') and f.endswith('.png'):
                             have[int(f[7:9])] = photo_crop(int(f[7:9]))
                 return self._json({'ok': True, 'photos': have,
-                                   'dir': PHOTOS})
+                                   'dir': '' if WEB else PHOTOS})
             if u.path == '/api/screen_photo':
                 which = int(q.get('screen', ['0'])[0])
                 if not os.path.isfile(photo_path(which)):
@@ -1817,7 +2380,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, buf.getvalue(), 'image/png')
             if u.path == '/api/fonts':
                 return self._json({'items': fonts_available(),
-                                   'dir': FONT_DIR})
+                                   'dir': '' if WEB else FONT_DIR})
             if u.path == '/api/fontsample':
                 # Deliberately independent of the loaded firmware and of any
                 # chosen slot: picking a font has to show something at once,
@@ -1873,6 +2436,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not os.path.isfile(f):
                     return self._send(404, b'', 'font/otf')
                 return self._send(200, open(f, 'rb').read(), 'font/otf')
+            if u.path in ('/api/device', '/api/log') and WEB:
+                # педаль подключена к компьютеру пользователя, а не к серверу
+                return self._json({'ok': False, 'web': True, 'in': [], 'out': [],
+                                   'pos': 0, 'lines': [],
+                                   'error': 'педаль прошивается через Valeton '
+                                            'Suite на компьютере'})
             if u.path == '/api/device':
                 try:
                     ins = gp150._names(gp150.scan('scanInDevice'))
@@ -1883,12 +2452,30 @@ class Handler(BaseHTTPRequestHandler):
                                        'in': [], 'out': []})
             if u.path == '/api/validate':
                 path = q.get('path', [''])[0]
+                if WEB and path:
+                    path = in_work(path)
                 if not path or not os.path.isfile(path):
                     return self._json({'ok': False, 'error': 'no such file'})
                 blob = open(path, 'rb').read()
                 stored, calc = gp150.whole_file_crc(blob)
                 out = {'ok': True, 'stored': stored, 'calc': calc,
                        'sealed': stored == calc, 'size': len(blob)}
+                if WEB:
+                    # библиотеки Suite на сервере нет: проверяем то, что можем
+                    # сами, — контрольные суммы всех областей и всего файла
+                    try:
+                        fw = htfw_tool.Firmware(blob)
+                        out['version'] = 'V%d.%d.%d' % fw.ver
+                        out['model'] = fw.model
+                        body = fw.body
+                        out['regions_ok'] = body is not None and all(
+                            htfw_tool.crc16_modbus(body[s.off:s.off + s.len]) == s.crc
+                            for s in fw.sections)
+                    except Exception as e:        # noqa: BLE001
+                        out['regions_ok'] = False
+                        out['parse_error'] = str(e)
+                    out['rc'] = None
+                    return self._json(out)
                 try:
                     rc, ver = gp150.vendor_check(path)
                     out['rc'] = rc
@@ -1928,22 +2515,26 @@ class Handler(BaseHTTPRequestHandler):
                 root = assets_root()
                 if not root:
                     return self._json({'root': None, 'dirs': [], 'files': []})
-                sub = q.get('dir', [''])[0].replace('..', '')
-                d = os.path.join(root, sub) if sub else root
-                if not os.path.isdir(d):
+                sub = q.get('dir', [''])[0].replace(chr(92), '/').strip('/')
+                try:
+                    d = in_assets(sub) if sub else root
+                except ValueError:
+                    d = None
+                if not d or not os.path.isdir(d):
                     d = root
                     sub = ''
                 names = sorted(os.listdir(d))
                 dirs = [x for x in names if os.path.isdir(os.path.join(d, x))]
                 files = [x for x in names if x.lower().endswith('.png')]
-                return self._json({'root': root, 'rel': sub, 'dirs': dirs,
+                return self._json({'root': 'image' if WEB else root, 'rel': sub, 'dirs': dirs,
                                    'files': files,
                                    'parent': os.path.dirname(sub) if sub else None})
             if u.path == '/api/asset':
-                root = assets_root()
-                rel = q['path'][0].replace('..', '')
-                full = os.path.join(root, rel)
-                if not os.path.isfile(full):
+                try:
+                    full = in_assets(q['path'][0])
+                except ValueError:
+                    full = ''
+                if not full or not os.path.isfile(full):
                     return self._send(404, 'no asset', 'text/plain')
                 im = Image.open(full).convert('RGBA')
                 mx = int(q.get('max', ['0'])[0])
@@ -1953,20 +2544,40 @@ class Handler(BaseHTTPRequestHandler):
                 im.save(buf, 'PNG')
                 return self._send(200, buf.getvalue(), 'image/png')
             if u.path == '/api/nam':
-                return self._json(nam_survey(q['path'][0]))
+                return self._json(nam_survey(in_work(q['path'][0])))
             if u.path == '/api/nam_esr':
-                return self._json(nam_esr(q['path'][0],
-                                          q.get('student', [None])[0],
+                st = q.get('student', [None])[0]
+                return self._json(nam_esr(in_work(q['path'][0]),
+                                          in_work(st) if st else None,
                                           float(q.get('seconds', ['10'])[0])))
             if u.path == '/api/nam_log':
                 pos = int(q.get('pos', ['0'])[0])
                 with NAM_LOCK:
                     lines = NAM['lines'][pos:]
                     n = len(NAM['lines'])
+                res = NAM['result']
+                if WEB and res and res.get('out'):
+                    res = dict(res, out=os.path.basename(res['out']))
                 return self._json({'ok': True, 'pos': n, 'lines': lines,
                                    'running': NAM['running'],
-                                   'result': NAM['result'],
+                                   'result': res,
                                    'error': NAM['error']})
+            if u.path == '/api/browse' and WEB:
+                # вместо диска сервера — папка пользователя: что он загрузил
+                # и что здесь собрал
+                exts = tuple(x.strip().lower() for x in
+                             q.get('ext', ['.bin'])[0].split(',') if x.strip())
+                files = []
+                if os.path.isdir(WORK):
+                    for f in sorted(os.listdir(WORK),
+                                    key=lambda x: -os.path.getmtime(os.path.join(WORK, x))):
+                        full = os.path.join(WORK, f)
+                        if os.path.isfile(full) and f.lower().endswith(exts):
+                            files.append({'name': f, 'size': os.path.getsize(full),
+                                          'mtime': int(os.path.getmtime(full))})
+                return self._json({'web': True, 'dir': '', 'parent': '',
+                                   'dirs': [], 'files': [x['name'] for x in files],
+                                   'items': files})
             if u.path == '/api/browse':
                 d = q.get('dir', [os.path.expanduser('~')])[0]
                 ext = q.get('ext', ['.bin'])[0].lower()
@@ -1987,9 +2598,7 @@ class Handler(BaseHTTPRequestHandler):
     def _image_from(data):
         """Accept either an uploaded PNG or a path into the Suite asset tree."""
         if data.get('asset'):
-            root = assets_root()
-            full = os.path.join(root, data['asset'].replace('..', ''))
-            return Image.open(full)
+            return Image.open(in_assets(data['asset']))
         raw = base64.b64decode(data['png'].split(',')[-1])
         return Image.open(io.BytesIO(raw))
 
@@ -1997,12 +2606,42 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         u = urlparse(self.path)
         n = int(self.headers.get('Content-Length', 0))
+        # the upload limit is checked before the body is read, not after it
+        # has already been pulled into memory
+        if n > 64 * 1048576 + 65536:
+            self.close_connection = True
+            return self._json({'ok': False, 'error': 'слишком большой запрос'}, 413)
         raw = self.rfile.read(n) if n else b'{}'
         try:
             data = json.loads(raw.decode('utf-8'))
         except Exception:
             data = {}
         try:
+            if u.path == '/api/upload':
+                # Веб-режим: прошивка или капча приходят телом запроса и ложатся
+                # в папку пользователя. Только эти расширения — других файлов
+                # вкладке не нужно.
+                q = parse_qs(u.query)
+                name = os.path.basename((q.get('name', [''])[0]).replace('\\', '/')).strip()
+                if not name.lower().endswith(('.bin', '.nam')) or name.startswith('.'):
+                    raise ValueError('принимаются только .bin (прошивка) и .nam (капча)')
+                if not raw or len(raw) > 64 * 1048576:
+                    raise ValueError('пустой или слишком большой файл')
+                os.makedirs(WORK, exist_ok=True)
+                open(os.path.join(WORK, name), 'wb').write(raw)
+                return self._json({'ok': True, 'name': name, 'size': len(raw)})
+            if u.path == '/api/remove':
+                full = in_work(data.get('name', ''))
+                if PROJECT.path and os.path.abspath(PROJECT.path) == os.path.abspath(full):
+                    raise ValueError('этот файл сейчас открыт')
+                os.remove(full)
+                return self._json({'ok': True})
+            if u.path == '/api/dev_press':
+                return self._json(dev_press(int(data.get('key')),
+                                            data.get('actions') or (1, 3)))
+            if u.path == '/api/bank_build':
+                return self._json(bank_build(data.get('banks', 5), data.get('size', 3),
+                                             data.get('window', 350)))
             if u.path == '/api/replace':
                 im = self._image_from(data)
                 PROJECT.put_image(int(data['off']), int(data['w']), int(data['h']),
@@ -2040,18 +2679,36 @@ class Handler(BaseHTTPRequestHandler):
                             os.remove(f)
                     return self._json({'ok': True, 'removed': True})
                 return self._json({'ok': True, 'crop': photo_crop(which)})
+            if u.path == '/api/emu_preview':
+                edits = [(int(e['at']), int(e['value']))
+                         for e in data.get('edits', [])]
+                return self._json(emu_shot(int(data.get('screen', 2)), edits))
+            if u.path == '/api/embed_preview':
+                return self._json(embed_plan(int(data.get('screen', 2)),
+                                             data.get('mode', 'new'),
+                                             data.get('pics', [])))
+            if u.path == '/api/embed_commit':
+                r = embed_commit(data.get('token', ''))
+                if r.get('ok'):
+                    PROJECT.scan_images()
+                return self._json(r)
             if u.path == '/api/layout_set':
+                import lv_emu
                 import thumb_imm
                 L = layout()
                 done, failed = 0, []
                 for e in data.get('edits', []):
                     at, val = int(e['at']), int(e['value'])
                     try:
-                        o = L.img.off(at, 4)
+                        # the emulator finds constants in the ITCM half too:
+                        # some screens are finished off by application code
+                        o = lv_emu.code_off(L.img, at)
                         new = thumb_imm.encode_imm(L.img.body, o, val)
                         L.img.body[o:o + len(new)] = new
                         back = thumb_imm.read_imm(bytes(L.img.body[o:o + 4]), 0)
-                        if back is None or back[1] != val:
+                        # a negative coordinate comes back as the 32-bit
+                        # pattern MVN loads, so compare modulo 2^32
+                        if back is None or (back[1] - val) & 0xFFFFFFFF:
                             raise ValueError("did not round trip")
                         done += 1
                     except Exception as ex:               # noqa: BLE001
@@ -2065,7 +2722,7 @@ class Handler(BaseHTTPRequestHandler):
                 import lv_font
                 img, items = sysfonts()
                 which = int(data.get('font', 0))
-                ttf = data.get('ttf') or ''
+                ttf = font_ok(data.get('ttf') or '')
                 if not os.path.isfile(ttf):
                     return self._json({'ok': False, 'error': 'no such font file'})
                 f = lv_font.Font(img, items[which]['dsc'])
@@ -2207,10 +2864,14 @@ class Handler(BaseHTTPRequestHandler):
                 out = data.get('out')
                 if not out:
                     return self._json({'ok': False, 'error': 'no output path'})
+                if WEB:
+                    out = in_work(out if out.lower().endswith('.bin') else out + '.bin',
+                                  must_exist=False)
                 steps = []
                 info = PROJECT.build(out)
                 steps.append('built %s (%d bytes, %d edits)'
-                             % (out, info['size'], info['edits']))
+                             % (os.path.basename(out) if WEB else out,
+                                info['size'], info['edits']))
                 blob = open(out, 'rb').read()
                 stored, calc = gp150.whole_file_crc(blob)
                 steps.append('whole-file CRC 0x%04X %s'
@@ -2218,6 +2879,12 @@ class Handler(BaseHTTPRequestHandler):
                 if stored != calc:
                     return self._json({'ok': False, 'steps': steps,
                                        'error': 'the build did not stamp its CRC'})
+                if WEB:
+                    # дальше — библиотека Suite и USB, их на сервере нет:
+                    # файл собран и проверен, прошивает его Suite у пользователя
+                    return self._json({'ok': True, 'web': True, 'steps': steps,
+                                       'built': os.path.basename(out),
+                                       'size': info['size']})
                 rc, ver = gp150.vendor_check(out)
                 steps.append('vendor checkCrc %d, version %s' % (rc, ver))
                 if rc != 0:
@@ -2249,6 +2916,11 @@ class Handler(BaseHTTPRequestHandler):
                 r = upd(h)
                 steps.append('deviceStartUpdate -> %d' % r)
                 return self._json({'ok': r == 0, 'steps': steps, 'result': r})
+            if u.path == '/api/flash' and WEB:
+                return self._json({'ok': False, 'web': True,
+                                   'error': 'педаль прошивается через Valeton Suite '
+                                            'на компьютере: скачайте файл и откройте '
+                                            'его там'})
             if u.path == '/api/flash':
                 path = data.get('path', '')
                 if not os.path.isfile(path):
@@ -2286,17 +2958,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({'ok': r == 0, 'result': r,
                                    'handle': '0x%X' % h})
             if u.path == '/api/nam_train':
-                p = data.get('path', '')
+                p = in_work(data.get('path', ''))
                 if not os.path.isfile(p):
                     return self._json({'ok': False, 'error': 'no such capture'})
+                out = data.get('out') or None
                 return self._json(nam_start(
                     p, int(data.get('channels', 4)),
                     float(data.get('minutes', 10)),
                     float(data.get('seconds', 20)),
-                    data.get('out') or None))
+                    in_work(out, must_exist=False) if out else None))
             if u.path == '/api/nam_stop':
                 NAM['stop'] = True
                 return self._json({'ok': True})
+            if u.path == '/api/nam_convert' and WEB:
+                return self._json({'ok': False, 'web': True,
+                                   'error': '.namb собирает библиотека Valeton Suite — '
+                                            'загрузите обученный .nam в Suite, она '
+                                            'сконвертирует его сама'})
             if u.path == '/api/nam_convert':
                 n2, _nd = nam_tools()
                 p = data.get('path', '')
@@ -2311,13 +2989,49 @@ class Handler(BaseHTTPRequestHandler):
                 PROJECT.revert()
                 return self._json({'ok': True, 'edits': 0})
             if u.path == '/api/build':
-                return self._json(PROJECT.build(data['out']))
+                out = data['out']
+                if WEB:
+                    out = in_work(out if out.lower().endswith('.bin') else out + '.bin',
+                                  must_exist=False)
+                    r = PROJECT.build(out)
+                    r['path'] = r['name'] = os.path.basename(out)
+                    return self._json(r)
+                return self._json(PROJECT.build(out))
+            if u.path == '/api/launch_emu':
+                if WEB:
+                    return self._json({'ok': False, 'error': 'local desktop only'}, 403)
+                if PROJECT.fw is None:
+                    return self._json({'ok': False, 'error': 'no firmware open'}, 400)
+                import subprocess
+                import tempfile
+                emu_script = os.path.abspath(os.path.join(HERE, '..', 'emu', 'gp150_host.py'))
+                if not os.path.isfile(emu_script):
+                    return self._json({'ok': False, 'error': 'emu/gp150_host.py not found'}, 404)
+                ts = time.strftime('%Y%m%d_%H%M%S')
+                out_path = os.path.join(tempfile.gettempdir(), 'gp150_studio_preview_%s.bin' % ts)
+                built = PROJECT.build(out_path)
+                flags = 0x00000008 if os.name == 'nt' else 0  # DETACHED_PROCESS
+                proc = subprocess.Popen(
+                    [sys.executable, emu_script, '--fw', out_path],
+                    cwd=os.path.dirname(os.path.dirname(emu_script)),
+                    creationflags=flags,
+                    close_fds=(os.name != 'nt'),
+                )
+                return self._json({
+                    'ok': True,
+                    'pid': proc.pid,
+                    'path': out_path,
+                    'size': built.get('size', 0),
+                    'edits': built.get('edits', 0),
+                })
             return self._send(404, 'not found', 'text/plain')
         except Exception as e:                    # noqa: BLE001
             return self._err(e)
 
 
 def main():
+    if WEB:
+        seed_data()
     if len(sys.argv) > 1:
         try:
             PROJECT.load(sys.argv[1])
@@ -2327,7 +3041,8 @@ def main():
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     url = 'http://127.0.0.1:%d' % PORT
     print("GP-150 Studio on %s   (Ctrl+C to stop)" % url)
-    threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    if not WEB:
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

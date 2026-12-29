@@ -140,6 +140,7 @@ class Font(object):
         self.dsc = dsc
         self.bitmap, self.glyphs, self.cmaps, self.kern = \
             struct.unpack_from('<4I', img.body, img.off(dsc, 16))
+        self._cmaps = None
         self.count = self._count()
         self.bpp = self._bpp()
         self.first, self.n_ascii, self.gid = self._range()
@@ -161,14 +162,38 @@ class Font(object):
 
     @staticmethod
     def _plausible(g):
-        boxed = 1 <= g['w'] <= 64 and 1 <= g['h'] <= 64
+        boxed = 1 <= g['w'] and 1 <= g['h']        # box_w/box_h are uint8
         blank = g['w'] == 0 and g['h'] == 0        # the space, and only it
         return (boxed or blank) and 0 < g['adv'] <= 2048
+
+    def _cmap_count(self):
+        """The glyph count the cmaps promise: one past the highest glyph id
+        any of them hands out. Exact where the walk below is a guess - the
+        63 px digits have boxes taller than a walk capped at 64 would accept,
+        and it stopped a fifth of the way through their table."""
+        last = 0
+        for k in range(8):
+            try:
+                e = self.img.off(self.cmaps + k * 20, 20)
+            except ValueError:
+                break
+            start, ln, gid = struct.unpack_from('<IHH', self.img.body, e)
+            n_list, typ = struct.unpack_from('<HB', self.img.body, e + 16)
+            if start == 0 or ln == 0 or start > 0x10FFFF or typ > 3:
+                break
+            # FORMAT0_* (0 and 2) map a whole range; SPARSE_* (1 and 3) as
+            # many glyphs as their list has entries
+            last = max(last, gid + (ln if typ in (0, 2) else n_list))
+        return last
 
     def _count(self):
         n = 1
         while n < 4096 and self._plausible(self.entry(n)):
             n += 1
+        c = self._cmap_count()
+        # trust the cmaps when the table has room for what they promise
+        if c > 1 and (self.cmaps <= self.glyphs or self.glyphs + c * 8 <= self.cmaps):
+            return c
         return n
 
     def _bpp(self):
@@ -206,6 +231,54 @@ class Font(object):
             if start == 0x20 and ln >= 90 and ulist == 0:
                 return start, ln, gid
         return 0x20, 0, 1
+
+    def gid_of(self, cp):
+        """The glyph id LVGL would draw for a code point, or 0 for none.
+
+        All four cmap kinds: a range mapped straight through (TINY), a range
+        with an offset list (FULL), and the two sparse forms that carry a list
+        of code points relative to the range start."""
+        if self._cmaps is None:
+            self._cmaps = []
+            for k in range(8):
+                try:
+                    e = self.img.off(self.cmaps + k * 20, 20)
+                except ValueError:
+                    break
+                start, ln, gid, ulist, olist, n, typ = struct.unpack_from(
+                    '<IHHIIHB', self.img.body, e)
+                if start == 0 or ln == 0 or start > 0x10FFFF or typ > 3:
+                    break
+                us = None
+                if typ in (1, 3) and n:
+                    try:
+                        o = self.img.off(ulist, 2 * n)
+                        us = list(struct.unpack_from('<%dH' % n, self.img.body, o))
+                    except ValueError:
+                        continue
+                self._cmaps.append((start, ln, gid, us, olist, typ))
+        for start, ln, gid, us, olist, typ in self._cmaps:
+            rel = cp - start
+            if not 0 <= rel < ln:
+                continue
+            if typ == 2:
+                return gid + rel
+            if typ == 0:
+                try:
+                    return gid + self.img.body[self.img.off(olist + rel, 1)]
+                except ValueError:
+                    return 0
+            if us is None or rel not in us:
+                continue
+            i = us.index(rel)
+            if typ == 3:
+                return gid + i
+            try:
+                return gid + struct.unpack_from('<H', self.img.body,
+                                                self.img.off(olist + 2 * i, 2))[0]
+            except ValueError:
+                return 0
+        return 0
 
     def span(self):
         """(first byte, length) of the glyph bitmap blob.
@@ -350,7 +423,7 @@ def _draw(face, ch, bpp):
     adv = int(round(face.getlength(ch) * 16))
     if w <= 0 or h <= 0:
         return b'', 0, 0, 0, 0, adv
-    if w > 64 or h > 64:
+    if w > 255 or h > 255:
         return None
     im = PILImage.new('L', (w, h), 0)
     ImageDraw.Draw(im).text((-x0, -y0), ch, font=face, fill=255)
@@ -384,6 +457,20 @@ def write_face(img, f, ttf, size=None, report=lambda *_a: None):
         raise ValueError("this font has no plain ASCII cmap to replace")
     b0, blob = f.span()
     target = f.height()
+    # Everything outside ASCII shares the blob: the Chinese menu, the (c) and
+    # the arrow. Their pixels are carried over byte for byte and packed after
+    # the new ASCII, so the room for ASCII is what they leave.
+    ascii_ids = set(range(f.gid, f.gid + f.n_ascii))
+    keep = []
+    for i in range(1, f.count):
+        if i in ascii_ids:
+            continue
+        g = f.entry(i)
+        n = (g['w'] * g['h'] * f.bpp + 7) // 8
+        if n:
+            keep.append((i, g, bytes(img.read(f.bitmap + g['bi'], n))))
+    kept = sum(len(k[2]) for k in keep)
+    room = blob - kept
 
     def build(pt):
         face = ImageFont.truetype(ttf, pt)
@@ -410,15 +497,15 @@ def write_face(img, f, ttf, size=None, report=lambda *_a: None):
         gs = build(pt)
         if gs is not None:
             total = sum(len(g[0]) for g in gs)
-            if total <= blob:
+            if total <= room:
                 break
             report("   %d pt needs %d bytes, %d available - trying smaller"
-                   % (pt, total, blob))
+                   % (pt, total, room))
         pt -= 1
         gs = None
     if gs is None:
         raise ValueError("nothing from this face fits the %d bytes this font "
-                         "has room for" % blob)
+                         "has room for" % room)
 
     data = bytearray(blob)
     at = 0
@@ -428,8 +515,13 @@ def write_face(img, f, ttf, size=None, report=lambda *_a: None):
                           'ox': max(-128, min(127, ox)),
                           'oy': max(-128, min(127, oy))})
         at += len(bits)
+    for i, g, bits in keep:
+        data[at:at + len(bits)] = bits
+        f.put(i, dict(g, bi=at))
+        at += len(bits)
     img.write(b0, bytes(data))
-    return {'pt': pt, 'glyphs': len(gs), 'used': at, 'room': blob}
+    return {'pt': pt, 'glyphs': len(gs), 'kept': len(keep),
+            'used': at, 'room': blob}
 
 
 def cmd_replace(path, which, ttf, out, size=None):

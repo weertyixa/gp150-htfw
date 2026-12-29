@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GP-150 — эмулятор</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="Интерактивный Valeton GP-150: настоящая прошивка в эмуляторе, реальный экран, кнопки и футсвитчи. Банки и пресеты работают.">
+<style>
+/* A faithful Valeton GP-150: the real firmware's screen in the real unit's
+   controls. Tapping a control presses that key in the running firmware. */
+:root{
+  --case:#1c1e22; --case2:#141519; --edge:#3a3d44; --edge2:#0a0b0d;
+  --metal:#2a2d33; --metal2:#202329; --ink:#c7ced6; --dim:#7b828c;
+  --ring:#2ad0ff; --ringA:#37e29a; --ringB:#ff8a3d;
+  --lcd-frame:#0a0c10; --accent:#2ad0ff;
+  --font:'Inter','Segoe UI',system-ui,sans-serif; --mono:ui-monospace,'Cascadia Code',Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 120% at 50% 0%,#2a2d33,#0c0d10 70%);
+  color:var(--ink);font-family:var(--font);display:flex;align-items:center;justify-content:center;
+  padding:18px;overflow:auto;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+
+.unit{position:relative;width:min(96vw,940px);border-radius:22px;padding:16px;display:grid;
+  grid-template-columns:1fr 260px;gap:14px;
+  background:linear-gradient(160deg,#25282e,#16181c 70%);
+  border:1px solid var(--edge);
+  box-shadow:0 30px 70px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.05),inset 0 -2px 6px rgba(0,0,0,.6)}
+.unit::before{content:"";position:absolute;inset:6px;border-radius:16px;pointer-events:none;
+  border:1px solid rgba(0,0,0,.5);box-shadow:inset 0 0 0 1px rgba(255,255,255,.02)}
+
+/* ---- left control panel ---- */
+.panel{position:relative;display:flex;flex-direction:column;gap:14px;min-width:0}
+.top{display:flex;align-items:center;justify-content:space-between;padding:0 4px}
+.brand{font-weight:800;letter-spacing:.32em;font-size:14px;color:#eef3f8}
+.brand small{display:block;letter-spacing:.2em;font-size:9px;color:var(--dim);font-weight:600}
+.status{display:flex;gap:7px;align-items:center;font-family:var(--mono);font-size:10px;color:var(--dim)}
+.led-ind{width:7px;height:7px;border-radius:50%;background:#333;box-shadow:inset 0 0 2px #000}
+.led-ind.on{background:var(--ring);box-shadow:0 0 8px var(--ring)}
+.bankbadge{display:inline-flex;align-items:center;gap:0;font-family:var(--mono);font-size:12px;
+  border:1px solid var(--edge2);border-radius:8px;overflow:hidden;box-shadow:0 0 12px rgba(42,208,255,.14)}
+.bankbadge .bk-n{background:rgba(42,208,255,.14);color:var(--accent);padding:3px 9px;font-weight:700;letter-spacing:.06em}
+.bankbadge .bk-s{background:var(--ringA);color:#04120a;padding:3px 9px;font-weight:800}
+.bankbadge .bk-p{padding:3px 9px;color:var(--ink)}
+.noimg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  text-align:center;padding:16px;background:linear-gradient(180deg,#04080b,#010407)}
+.noimg .msg{font-weight:700;color:var(--ice);font-size:15px}
+.noimg .sub{font-family:var(--mono);font-size:10.5px;color:var(--dim);max-width:80%}
+.noimg button{margin-top:4px}
+button{font-family:var(--font);font-size:12px;color:var(--ink);cursor:pointer;padding:7px 14px;border-radius:8px;
+  background:linear-gradient(180deg,#2a3038,#171a1f);border:1px solid #05060a;
+  box-shadow:0 2px 5px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.06)}
+button:hover{filter:brightness(1.2)}
+button:active{transform:translateY(1px)}
+
+.deck{display:grid;grid-template-columns:64px 1fr 96px;gap:14px;align-items:center}
+
+/* knobs */
+.knob{display:flex;flex-direction:column;align-items:center;gap:6px}
+.dial{width:56px;height:56px;border-radius:50%;position:relative;cursor:ns-resize;
+  background:
+    radial-gradient(circle at 50% 34%,#3a3f47,#191c21 72%),
+    conic-gradient(from -140deg,#0d0f12,#2b3037 8%,#0d0f12 16%,#2b3037 24%,#0d0f12 32%,#2b3037 40%,#0d0f12 48%,#2b3037 56%,#0d0f12 64%,#2b3037 72%,#0d0f12 80%,#2b3037 88%,#0d0f12 96%);
+  border:1px solid #05060a;box-shadow:0 5px 12px rgba(0,0,0,.6),inset 0 2px 3px rgba(255,255,255,.08),inset 0 -3px 6px rgba(0,0,0,.6)}
+.dial::after{content:"";position:absolute;left:50%;top:7px;width:3px;height:15px;border-radius:2px;
+  background:var(--ink);transform:translateX(-50%) rotate(var(--a,-135deg));transform-origin:50% 21px;box-shadow:0 0 4px rgba(0,0,0,.6)}
+.knob label{font-family:var(--mono);font-size:9px;letter-spacing:.12em;color:var(--dim)}
+.dial.big{width:72px;height:72px}
+.dial.big::after{top:9px;height:18px;transform-origin:50% 27px}
+
+/* the LCD: the firmware's own 320x240, upscaled crisply */
+.lcd-wrap{border-radius:12px;padding:10px;background:linear-gradient(180deg,#101216,#05070a);
+  border:1px solid #05060a;box-shadow:inset 0 0 16px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.03)}
+.lcd{position:relative;width:100%;aspect-ratio:320/240;border-radius:6px;overflow:hidden;background:#000;
+  box-shadow:inset 0 0 0 1px rgba(42,208,255,.12),0 0 22px rgba(42,208,255,.06)}
+.lcd img{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;display:block}
+.lcd::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.06),transparent 40%),
+             repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.10) 2px 3px)}
+.lcd.busy{opacity:.55;transition:opacity .1s}
+.lcd-cap{margin-top:6px;display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--dim)}
+.lcd-cap b{color:var(--accent)}
+
+/* right cluster: data dial + keypad */
+.cluster{display:flex;flex-direction:column;align-items:center;gap:10px}
+.keypad{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+.kbtn{font-family:var(--mono);font-size:9.5px;letter-spacing:.04em;color:var(--ink);
+  padding:7px 4px;border-radius:7px;cursor:pointer;text-align:center;
+  background:linear-gradient(180deg,#31353c,#1c1f24);border:1px solid #05060a;
+  box-shadow:0 2px 5px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.06);transition:transform .06s,filter .1s}
+.kbtn:active,.kbtn.push{transform:translateY(2px);filter:brightness(1.4);box-shadow:0 1px 2px rgba(0,0,0,.6)}
+.kbtn small{display:block;font-size:8px;color:var(--dim)}
+
+/* soft buttons under the screen */
+.soft{display:flex;justify-content:space-around;gap:8px;padding:0 30px}
+.sbtn{width:34px;height:16px;border-radius:9px;cursor:pointer;
+  background:linear-gradient(180deg,#31353c,#191c21);border:1px solid #05060a;
+  box-shadow:0 2px 4px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.05);transition:transform .06s,filter .1s}
+.sbtn:active,.sbtn.push{transform:translateY(2px);filter:brightness(1.5)}
+
+/* footswitches */
+.fsrow{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin-top:4px}
+.fs{justify-self:center;display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer}
+.fsring{width:96px;height:96px;border-radius:50%;position:relative;display:grid;place-items:center;
+  background:radial-gradient(circle at 50% 38%,#2a2e35,#0e1013 72%);
+  border:2px solid #05060a;box-shadow:0 8px 18px rgba(0,0,0,.55),inset 0 2px 4px rgba(255,255,255,.06),inset 0 -4px 8px rgba(0,0,0,.6)}
+.fsring::before{content:"";position:absolute;inset:6px;border-radius:50%;
+  border:3px solid var(--rc,#26303a);box-shadow:0 0 14px var(--rc0,transparent),inset 0 0 8px rgba(0,0,0,.6);transition:.15s}
+.fs.lit .fsring::before{border-color:var(--rc);box-shadow:0 0 18px var(--rc),inset 0 0 8px rgba(0,0,0,.4)}
+.fscap{width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#3a4049,#15181c);
+  border:1px solid #05060a;box-shadow:inset 0 -3px 8px rgba(0,0,0,.5)}
+.fs.push .fsring{transform:translateY(3px);box-shadow:0 3px 8px rgba(0,0,0,.6)}
+.fs .lbl{font-weight:800;letter-spacing:.1em;font-size:15px;color:#eef3f8}
+.fs .sub{font-family:var(--mono);font-size:9px;color:var(--dim);margin-top:-4px}
+.fsmid{text-align:center;font-family:var(--mono);font-size:9px;color:var(--dim);line-height:1.5;letter-spacing:.08em}
+.fsmid b{color:var(--accent)}
+
+/* ---- right: expression pedal ---- */
+.exp{position:relative;border-radius:16px;overflow:hidden;cursor:ns-resize;
+  background:
+    repeating-linear-gradient(115deg,#1b1e23 0 8px,#15181c 8px 16px),
+    linear-gradient(160deg,#26292f,#101215);
+  border:1px solid var(--edge2);box-shadow:inset 0 2px 8px rgba(0,0,0,.7),0 6px 16px rgba(0,0,0,.4)}
+.exp .toe{position:absolute;left:0;right:0;top:0;height:var(--exp,26%);
+  background:linear-gradient(180deg,rgba(42,208,255,.14),rgba(42,208,255,.03));
+  border-bottom:1px solid rgba(42,208,255,.35);box-shadow:0 0 20px rgba(42,208,255,.18)}
+.exp .grip{position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 14px,rgba(0,0,0,.28) 14px 16px)}
+.exp .tag{position:absolute;bottom:10px;left:0;right:0;text-align:center;font-family:var(--mono);
+  font-size:10px;letter-spacing:.2em;color:var(--dim)}
+.exp .tag b{color:var(--accent)}
+
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(16px);
+  font-family:var(--mono);font-size:12px;color:#eaf6ff;background:rgba(8,12,16,.94);
+  border:1px solid var(--accent);border-radius:999px;padding:7px 15px;opacity:0;transition:.22s;
+  box-shadow:0 0 20px rgba(42,208,255,.3);pointer-events:none;z-index:9}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+.hint{grid-column:1/-1;margin-top:2px;font-family:var(--mono);font-size:10px;color:var(--dim);
+  display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:center;line-height:1.5}
+.hint b{color:var(--accent)}
+
+@media (max-width:720px){
+  .unit{grid-template-columns:1fr;gap:12px}
+  .exp{height:110px}
+  .deck{grid-template-columns:56px 1fr 84px}
+}
+</style>
+</head>
+<body>
+<div class="unit" id="unit">
+  <div class="panel">
+    <div class="top">
+      <div class="brand">VALETON<small>GP-150 · EMULATOR</small></div>
+      <div class="status">
+        <span class="bankbadge" id="bank" style="display:none"></span>
+        <span class="led-ind" id="pwr"></span>
+        <span id="stat">загрузка…</span>
+      </div>
+    </div>
+
+    <div class="deck">
+      <div class="knob"><div class="dial" data-k="vol"></div><label>VOLUME</label></div>
+
+      <div>
+        <div class="lcd-wrap">
+          <div class="lcd" id="lcd"><img id="lcdimg" alt="">
+            <div class="noimg" id="noimg" style="display:none">
+              <div class="msg">сначала откройте прошивку</div>
+              <div class="sub">открой .bin во вкладке «Файл» или «Графика», потом нажми ниже</div>
+              <button onclick="boot()">Обновить</button>
+            </div>
+          </div>
+          <div class="lcd-cap"><span id="scr">—</span><span>пресет <b id="preset">—</b></span></div>
+        </div>
+        <div class="soft" style="margin-top:8px">
+          <div class="sbtn" data-key="0" title="soft 1"></div>
+          <div class="sbtn" data-key="1" title="soft 2"></div>
+          <div class="sbtn" data-key="5" title="soft 3"></div>
+        </div>
+      </div>
+
+      <div class="cluster">
+        <div class="knob"><div class="dial big" data-k="data"></div><label>DATA</label></div>
+        <div class="keypad">
+          <div class="kbtn" data-key="2">MENU</div>
+          <div class="kbtn" data-key="4">HOME</div>
+          <div class="kbtn" data-key="3">SAVE</div>
+          <div class="kbtn" data-key="0" data-long="1">DRUM<small>hold</small></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fsrow">
+      <div class="fs" id="fsA" data-key="8" style="--rc:var(--ringA);--rc0:rgba(55,226,154,.5)">
+        <div class="fsring"><div class="fscap"></div></div>
+        <div class="lbl">A</div><div class="sub">FS1</div>
+      </div>
+      <div class="fsmid">TUNER<br><b>HOLD FS</b><br>FOR LOOPER</div>
+      <div class="fs" id="fsB" data-key="9" style="--rc:var(--ringB);--rc0:rgba(255,138,61,.5)">
+        <div class="fsring"><div class="fscap"></div></div>
+        <div class="lbl">B</div><div class="sub">FS2</div>
+      </div>
+    </div>
+
+    <div class="hint">
+      <span><b>тап A/B</b> — пресет</span>
+      <span><b>2× по A</b> — банк ↑</span>
+      <span><b>2× по B</b> — банк ↓</span>
+      <span><b>держать</b> — long-press</span>
+      <span>MENU · HOME · SAVE</span>
+    </div>
+  </div>
+
+  <div class="exp" id="exp">
+    <div class="toe" id="exptoe"></div>
+    <div class="grip"></div>
+    <div class="tag">EXP · <b id="expval">0</b>%</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   The controls press keys in the firmware running on the server
+   (tools/lv_emu.py). The server keeps the pedal booted and moves
+   its clock by the real time between touches, so a quick double
+   tap reads as a double tap and a lone tap settles after its
+   window - exactly as on the device. No sound.
+   ============================================================ */
+const $ = s => document.querySelector(s);
+
+/* relative URLs: in MUZLO the Studio is mounted under /valeton/, so the page is
+   /valeton/pedal and its API /valeton/api/... - an absolute /api would reach
+   MUZLO itself instead */
+async function jget(p){ const r = await fetch(p); return r.json(); }
+async function jpost(p, b){ const r = await fetch(p, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(b)}); return r.json(); }
+
+let seq = 0, busy = false, hasFw = false;
+function show(d){
+  if(!d || !d.ok){
+    hasFw = false;
+    $('#pwr').classList.remove('on');
+    $('#stat').textContent = 'нет прошивки';
+    $('#bank').style.display = 'none';
+    $('#lcdimg').removeAttribute('src');
+    $('#noimg').style.display = 'flex';
+    $('#noimg .msg').textContent = (d && d.error) || 'сервер недоступен';
+    return;
+  }
+  hasFw = true;
+  $('#noimg').style.display = 'none';
+  $('#pwr').classList.add('on');
+  if(d.frame) $('#lcdimg').src = d.frame;
+  $('#scr').textContent = d.name || ('экран 0x' + (d.screen||0).toString(16).toUpperCase());
+  $('#preset').textContent = d.preset != null ? String(d.preset).padStart(3,'0') : '—';
+  // the bank badge: the firmware screen shows only the number, so translate it
+  const bank = $('#bank');
+  if(d.bank){
+    bank.style.display = '';
+    bank.innerHTML = '<span class="bk-n">БАНК ' + d.bank + '</span><span class="bk-s">' + d.slot + '</span>' +
+      '<span class="bk-p">' + String(d.preset).padStart(3,'0') + '</span>';
+  } else if(d.banks){                            // banks installed, but on a non-performance screen
+    bank.style.display = ''; bank.innerHTML = '<span class="bk-n">' + d.banks + '×' + d.size + '</span>';
+  } else {
+    bank.style.display = 'none';                 // stock firmware, no banks
+  }
+  $('#stat').textContent = 'вкл';
+}
+
+async function boot(){
+  $('#stat').textContent = 'запуск прошивки…';
+  // dev_frame reuses the booted session (fast); it builds one on the first
+  // call. Reset is a deliberate "start over", not something a reload forces.
+  try{ show(await jget('api/dev_frame')); }
+  catch(_){ $('#stat').textContent = 'сервер недоступен'; }
+}
+
+/* a press, then a couple of polls so a single tap visibly settles after its
+   window (the server advances the firmware clock by real elapsed time). */
+let pollTimers = [];
+function scheduleSettle(){
+  pollTimers.forEach(clearTimeout); pollTimers = [];
+  [180, 420, 780].forEach(ms => pollTimers.push(setTimeout(refresh, ms)));
+}
+async function refresh(){
+  if(busy) return;
+  const my = ++seq;
+  try{ const d = await jget('api/dev_frame'); if(my === seq) show(d); }catch(_){}
+}
+
+async function press(key, long){
+  const my = ++seq; busy = true;
+  $('#lcd').classList.add('busy');
+  try{
+    const d = await jpost('api/dev_press', {key, actions: long ? [1,4] : [1,3]});
+    if(my === seq) show(d);
+  }catch(_){}
+  busy = false;
+  $('#lcd').classList.remove('busy');
+  scheduleSettle();
+}
+
+/* wire every element that carries data-key: press on release, long-press when
+   held past 450 ms (sends the firmware's "long" action). */
+function wireKey(el){
+  const key = +el.dataset.key;
+  let t0 = 0, longTimer = null, fired = false;
+  const down = e => { e.preventDefault(); el.classList.add('push'); if(el.classList.contains('fs')) el.classList.add('lit');
+    t0 = performance.now(); fired = false;
+    longTimer = setTimeout(() => { fired = true; press(key, true); toast('HOLD'); }, 460); };
+  const up = e => { e.preventDefault(); el.classList.remove('push'); if(el.classList.contains('fs')) el.classList.remove('lit');
+    clearTimeout(longTimer);
+    if(!fired) press(key, false); };
+  el.addEventListener('pointerdown', down);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointerleave', () => { el.classList.remove('push'); if(el.classList.contains('fs')) el.classList.remove('lit'); clearTimeout(longTimer); });
+}
+document.querySelectorAll('[data-key]').forEach(wireKey);
+
+/* keyboard: A / B footswitches, arrows nothing, M/H/S panel */
+addEventListener('keydown', e => {
+  if(e.repeat) return;
+  const map = {a:8, b:9, ф:8, и:9, m:2, h:4, s:3, ь:2, р:4, ы:3};
+  const k = map[e.key.toLowerCase()];
+  if(k === undefined) return;
+  e.preventDefault(); press(k, false);
+  const el = document.querySelector('[data-key="' + k + '"]');
+  if(el){ el.classList.add('push'); if(el.classList.contains('fs')) el.classList.add('lit');
+    setTimeout(() => { el.classList.remove('push'); el.classList.remove('lit'); }, 120); }
+});
+
+/* knobs and expression pedal: visual for now (the panel dials do not post to
+   the firmware yet - the footswitches and buttons do). */
+document.querySelectorAll('.dial').forEach(d => {
+  let v = 50; const set = () => d.style.setProperty('--a', (-135 + v/100*270) + 'deg');
+  set();
+  let drag = false, y0 = 0, v0 = 0;
+  d.addEventListener('pointerdown', e => { drag = true; y0 = e.clientY; v0 = v; d.setPointerCapture(e.pointerId); });
+  d.addEventListener('pointermove', e => { if(drag){ v = Math.max(0, Math.min(100, Math.round(v0 + (y0 - e.clientY)))); set(); } });
+  d.addEventListener('pointerup', () => drag = false);
+});
+(function(){
+  const exp = $('#exp'), toe = $('#exptoe');
+  let drag = false;
+  const set = y => { const r = exp.getBoundingClientRect(); const v = Math.max(0, Math.min(100, Math.round((y - r.top) / r.height * 100)));
+    toe.style.setProperty('--exp', v + '%'); $('#expval').textContent = v; };
+  exp.addEventListener('pointerdown', e => { drag = true; exp.setPointerCapture(e.pointerId); set(e.clientY); });
+  exp.addEventListener('pointermove', e => { if(drag) set(e.clientY); });
+  exp.addEventListener('pointerup', () => drag = false);
+})();
+
+let toastT = null;
+function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1200); }
+
+boot();
+</script>
+</body>
+</html>
